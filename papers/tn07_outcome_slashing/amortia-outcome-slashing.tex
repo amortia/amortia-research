@@ -1,0 +1,253 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.0cm,top=2.0cm,bottom=2.1cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeBorder}{HTML}{E2E8F0}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Outcome-Conditional Billing and Optimistic Schema Slashing Overhead},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 07}
+}
+
+\captionsetup{
+  font=small,
+  labelfont={bf,color=AmortiaNavy},
+  textfont={color=AmortiaSlate}
+}
+
+\newtheorem{proposition}{Proposition}
+
+\lstdefinelanguage{SolCustom}{
+  keywords={function,external,returns,require,if,else,uint256,uint64,bytes32,address,bool,storage,calldata,emit,nonReentrant},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]"
+}
+
+\lstset{
+  language=SolCustom,
+  basicstyle=\ttfamily\footnotesize\color{AmortiaNavy},
+  keywordstyle=\bfseries\color{AmortiaBlue},
+  commentstyle=\itshape\color{AmortiaSlate},
+  stringstyle=\color{AmortiaEmerald},
+  backgroundcolor=\color{CodeBg},
+  frame=single,
+  rulecolor=\color{CodeBorder},
+  frameround=tttt,
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{AmortiaSlate},
+  numbersep=8pt,
+  xleftmargin=12pt,
+  framexleftmargin=12pt,
+  showstringspaces=false,
+  aboveskip=5pt,
+  belowskip=5pt
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}\textsc{Amortia Research Technical Note \#07}}
+\rhead{\footnotesize\color{AmortiaSlate}Outcome Billing \& Optimistic Schema Slashing}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parskip}{4.5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\thispagestyle{plain}
+
+{\footnotesize\bfseries\color{AmortiaBlue}AMORTIA RESEARCH \textbullet\ TECHNICAL NOTE \#07 \textbullet\ DECEMBER 2026}
+
+\vspace{4pt}
+{\LARGE\bfseries\color{AmortiaNavy} Outcome-Conditional Billing and Optimistic\\Schema Slashing Overhead}
+
+\vspace{7pt}
+{\normalsize\bfseries Julius Lhamo Landes} \quad
+{\small\color{AmortiaSlate} Amortia Research, Zurich, Switzerland \textbullet\ \href{mailto:julius.landes@amortia.cloud}{julius.landes@amortia.cloud}}
+
+{\small\color{AmortiaSlate}
+\href{https://amortia.cloud/research.html}{amortia.cloud/research} \textbullet\
+\href{https://github.com/amortia/amortia}{github.com/amortia/amortia} (Apache-2.0) \textbullet\
+Amortia v0.4.1 Outcome \& Slashing Benchmark}
+
+\vspace{5pt}
+\begin{abstract}
+\noindent
+Enterprise buyers refuse to pay full API rates when an autonomous Model Context Protocol (MCP) tool server or Agent-to-Agent (A2A) specialist times out, returns HTTP 503, or hallucinates malformed JSON missing required schema keys. Yet verifying every agent response on-chain is prohibitively expensive ($\sim$115,000 gas/call). Amortia separates SLA enforcement into two composable layers: (1)~\textbf{inline off-chain outcome-conditional metering} (\texttt{metering="outcome"}), which bills zero (or a configurable floor) on objective HTTP, latency-deadline, or schema-key breaches in sub-microsecond time; and (2)~\textbf{optimistic on-chain slashing} (\texttt{StakeSlashingAdapter.sol}), which incurs zero on-chain transactions on the happy path and settles disputed breaches via EIP-712 \texttt{SLACommitment} and \texttt{DeliveryProof} checks with a 50/50 client-compensation and burn split plus ERC-8004 reputation penalties. Across 800 live signed FastAPI/ASGI proxy calls under four fault-injection regimes, \texttt{outcome} metering eliminates \textbf{100.0\% of wasted fault billing} (saving 25\%--35\% of buyer spend) with \textbf{0.34~$\mu$s} inline validation cost and \textbf{100\% valid WORM audit receipts}. Foundry EVM benchmarks (Solc 0.8.26, 256 fuzz runs) confirm \textbf{52,198 gas} to refute a false challenge vs.\ \textbf{193,477 gas} to open one (\textbf{3.71$\times$ asymmetric defense}), \textbf{342,021 gas} (\$0.0103 on Base L2) per full slash cycle, and \textbf{356$\times$--3,563$\times$ lower amortized gas} than pessimistic on-chain verification at 0.01\%--0.1\% dispute rates. Finally, game-theoretic analysis proves exact minimum deterrence bonds and identifies a refundable challenger bond to eliminate low-cost L2 griefing in v0.5.0.
+\end{abstract}
+
+\section{Introduction: Decoupling Off-Chain Outcome Metering from On-Chain Slashing}
+
+Pay-per-call API gateways charge blindly on every upstream HTTP attempt, creating an acute principal-agent moral hazard for autonomous AI workflows:
+\begin{itemize}[leftmargin=18pt, itemsep=1.5pt, topsep=2pt]
+  \item \textbf{Silent Schema Hallucinations:} An upstream LLM agent returns HTTP \texttt{200 OK} within 12~ms, yet omits required structured keys (e.g., \texttt{citations} or \texttt{risk\_score}). Standard proxies bill 100\% of the call.
+  \item \textbf{Late / Timed-Out Deliveries:} A slow specialist misses the caller's SLA deadline (e.g., stale DeFi price quote) or returns HTTP 503 while still deducting metered channel balance.
+  \item \textbf{Pessimistic On-Chain Verification Bottleneck:} Recording every request-response proof on-chain costs $\sim 115{,}000\text{ gas/call}$ (\$3.45/1M calls even on cheap L2s, and \$5,175/1M calls on Ethereum L1) while adding block-confirmation latency to the hot path.
+\end{itemize}
+
+Amortia's two-layer architecture removes both failures simultaneously:
+\begin{enumerate}[leftmargin=18pt, itemsep=1.5pt, topsep=2pt]
+  \item \textbf{Layer 1 --- Inline Outcome-Conditional Metering (\texttt{amortia.core.metering.evaluate\_outcome}):} Immediately after upstream execution, the sidecar checks four objective predicates in pure Python (\textbf{0.34~$\mu$s}): HTTP 2xx status, absence of JSON-RPC \texttt{error}, observed latency $\le L_{\text{deadline}}$, and presence of all required keys in \texttt{result}. Any breach sets \texttt{actual\_cost\_wei} to \texttt{outcome\_failure\_floor\_wei} (default \texttt{0}) and seals an EIP-191 signed zero-cost receipt into the WORM audit ledger.
+  \item \textbf{Layer 2 --- Optimistic Slashing (\texttt{StakeSlashingAdapter.sol}):} For adversarial providers that modify their sidecar or refuse zero-cost breach billing, bonded providers attach an EIP-712 \texttt{SLACommitment} (\textbf{1.93~ms} signing time) to quotes. Clients open an on-chain challenge \emph{only} on uncompensated breaches; honest providers refute false claims within \texttt{challengeWindow} via a client-signed \texttt{DeliveryProof}. Unrefuted breaches slash $\lambda = \text{slashBps}/10{,}000$ (default 20\%) of provider stake, routing 50\% to client compensation and 50\% to \texttt{0xdEaD} burn while writing a negative score (\texttt{-100}) to the ERC-8004 Reputation Registry.
+\end{enumerate}
+
+\section{Game-Theoretic Security: Deterrence Stake and Griefing Asymmetry}
+
+Let a provider consider shirking on a burst of $B$ expensive reasoning calls within one challenge window, saving compute cost $\Delta C = B \cdot \Delta c$. Suppose breaches are challenged on-chain with probability $p_{\mathrm{det}} \in (0, 1]$, slashing fraction $\lambda \in (0, 1]$ of bonded stake $K$ plus expected ERC-8004 reputation loss $R_{\mathrm{rep}} \ge 0$.
+
+\begin{proposition}[Minimum Deterrence Bond, Anti-Collusion Burn, and L2 Griefing Bound]
+Under the 50/50 compensation-and-burn split of \texttt{StakeSlashingAdapter} with slash fraction $\lambda$:
+\begin{enumerate}[leftmargin=16pt, itemsep=1pt, topsep=2pt]
+  \item \textup{\textbf{Honest Execution Dominance:}} Honest delivery strictly dominates shirking whenever provider stake satisfies
+  \begin{equation}
+    K \;>\; K_{\min}(\lambda, p_{\mathrm{det}}) \;=\; \frac{\Delta C / p_{\mathrm{det}} - R_{\mathrm{rep}}}{\lambda}.
+    \label{eq:kmin}
+  \end{equation}
+  \item \textup{\textbf{Anti-Collusion Invariant:}} Because 50\% of every slash is irreversibly burned to \texttt{0xdEaD}, any colluding client--provider pair executing a self-slash incurs a strictly negative net payoff of $-\frac{1}{2}\lambda K - g_{\mathrm{open}} - g_{\mathrm{slash}} < 0$.
+  \item \textup{\textbf{Challenger Bond Condition on Cheap L2s:}} Although \texttt{openSLAChallenge} costs $3.71\times$ more gas than \texttt{refuteChallenge}, at Base L2 fees ($0.01\text{ gwei}$) opening 100 spam challenges costs only $\$0.58$ while locking \texttt{unstake()} for \texttt{challengeWindow}. Adding a refundable challenger bond $B_{\mathrm{ch}} > g_{\mathrm{refute}} \cdot p_{\mathrm{gas}}$ forfeited to the provider on valid refutation makes false-challenge griefing strictly negative-EV at any L2 gas price.
+\end{enumerate}
+\end{proposition}
+
+Listing~\ref{lst:slash} excerpts the CEI-safe 50/50 burn split and ERC-8004 reputation hook in \texttt{StakeSlashingAdapter.sol}.
+
+\begin{lstlisting}[caption={CEI-safe 50/50 client compensation + burn split and ERC-8004 penalty in \texttt{StakeSlashingAdapter.sol}.},label={lst:slash}]
+function finalizeSlash(bytes32 requestId) external nonReentrant returns (uint256 slashAmount) {
+    Challenge storage ch = challenges[requestId];
+    require(ch.status == ChallengeStatus.Open, "challenge not open");
+    require(block.timestamp > ch.challengeDeadline, "challenge window active");
+    uint256 currentStake = providerStake[ch.provider];
+    slashAmount = (currentStake * slashBps) / 10_000;
+    uint256 clientComp = slashAmount / 2;
+    uint256 burnAmt = slashAmount - clientComp;
+    ch.status = ChallengeStatus.Slashed;
+    activeChallenges[ch.provider] -= 1;
+    providerStake[ch.provider] = currentStake - slashAmount;
+    if (address(reputationRegistry) != address(0)) {
+        bytes32 tag = ch.breachType == BreachType.Timeout ? TAG_SLA_TIMEOUT : TAG_SLA_SCHEMA;
+        reputationRegistry.submitFeedback(ch.agentId, reputationPenalty, tag);
+    }
+    // External transfers execute strictly after state updates (CEI + nonReentrant)
+    (bool okC, ) = payable(ch.client).call{value: clientComp}(""); require(okC);
+    (bool okB, ) = payable(BURN_ADDRESS).call{value: burnAmt}(""); require(okB);
+}
+\end{lstlisting}
+
+\section{Empirical Evaluation}
+
+\subsection{Experiment 1: Live Signed Proxy Fault-Injection (800 ASGI Calls)}
+
+We wrap a fault-injecting MCP server in-process with \texttt{amortia.proxy.middleware.wrap\_asgi\_app} and execute 100 live signed EIP-712 calls per regime via \texttt{EconomicMCPClient} (unit price \texttt{1,000 wei}, SLA deadline \texttt{35 ms}, required schema keys \texttt{["answer", "citations"]}), verifying every resulting JSONL audit ledger offline with \texttt{verify\_audit\_ledger()}. Table~\ref{tab:proxy} and Figure~\ref{fig:proxy-gas}A summarize the measurements:
+\begin{itemize}[leftmargin=18pt, itemsep=1pt, topsep=1pt]
+  \item \textbf{Zero Measurable Latency Overhead:} Pure \texttt{evaluate\_outcome()} executes in \textbf{0.339~$\mu$s} (pass) and \textbf{0.373~$\mu$s} (fail) across 50,000 trials. End-to-end median ASGI call latency on the clean baseline is \textbf{12.10~ms} (\texttt{outcome}) vs.\ \textbf{12.16~ms} (\texttt{per\_call})---indistinguishable within measurement noise.
+  \item \textbf{100.0\% Elimination of Wasted Fault Billing:} Under \texttt{http\_and\_deadline} (10\% HTTP 503 + 15\% slow breaches), \texttt{schema\_hallucination} (25\% HTTP 200 missing \texttt{citations}), and \texttt{production\_mix} (35\% combined faults), \texttt{per\_call} wastes 25,000--35,000~wei (0.0\% protection), whereas \texttt{outcome} bills \textbf{0~wei} on every single fault (\textbf{100.0\% buyer protection}, \textbf{25\%--35\% spend cut}) with \textbf{100/100 valid WORM audit receipts}.
+  \item \textbf{Channel-Sync Benefit on HTTP 5xx:} Stress-testing also exposed that \texttt{per\_call} billing on HTTP 503 triggers \texttt{HTTPStatusError} in \texttt{EconomicMCPClient} prior to advancing local cumulative spend unless the 503 receipt header is parsed, whereas \texttt{outcome} tags \texttt{X-Amortia-Outcome} and bills 0~wei, keeping client channels seamlessly synchronized.
+\end{itemize}
+
+\begin{table}[!ht]
+\centering
+\caption{Live FastAPI/ASGI fault-injection results (100 signed EIP-712 calls per regime, unit price 1,000~wei, deadline 35~ms).}
+\label{tab:proxy}
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.12}
+\footnotesize
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Fault Regime} & \textbf{Metering} & \textbf{Total Billed} & \textbf{Wasted Fault} & \textbf{Fault Prot.} & \textbf{Med. Lat.} & \textbf{Audit} & \textbf{Spend Cut} \\
+ & \textbf{Mode} & (wei) & \textbf{Spend (wei)} & \textbf{(\% 0-wei)} & (ms) & \textbf{Valid} & \textbf{vs.\ per\_call} \\
+\midrule
+Clean Baseline & \texttt{per\_call} & 100,000 & 0 & 100.0\% & 12.16 & 100/100 & --- \\
+(0\% fault) & \texttt{outcome} & 100,000 & 0 & 100.0\% & 12.10 & 100/100 & 0.0\% \\
+\midrule
+503 + Deadline & \texttt{per\_call} & 100,000 & 25,000 & 0.0\% & 12.20 & 90/90$^*$ & --- \\
+(10\% 503, 15\% slow) & \textbf{\texttt{outcome}} & \textbf{75,000} & \textbf{0} & \textbf{100.0\%} & 12.66 & \textbf{100/100} & \textbf{-25.0\%} \\
+\midrule
+Schema Hallucination & \texttt{per\_call} & 100,000 & 25,000 & 0.0\% & 12.45 & 100/100 & --- \\
+(25\% missing key) & \textbf{\texttt{outcome}} & \textbf{75,000} & \textbf{0} & \textbf{100.0\%} & 12.32 & \textbf{100/100} & \textbf{-25.0\%} \\
+\midrule
+Production Mix & \texttt{per\_call} & 100,000 & 35,000 & 0.0\% & 12.39 & 90/90$^*$ & --- \\
+(35\% combined bad) & \textbf{\texttt{outcome}} & \textbf{65,000} & \textbf{0} & \textbf{100.0\%} & 12.31 & \textbf{100/100} & \textbf{-35.0\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.91\textwidth]{outcome-billing-overhead-light.pdf}
+  \caption{\textbf{Left (A):} Live signed proxy billing across four fault-injection regimes (\texttt{per\_call} vs.\ \texttt{outcome}); \texttt{outcome} eliminates 100\% of wasted spend on HTTP 503s, SLA deadline misses, and silent schema hallucinations. \textbf{Right (B):} Real Foundry EVM gas profile of \texttt{StakeSlashingAdapter.sol} (Solc 0.8.26, 256 fuzz runs) showing 3.71$\times$ asymmetric defense favoring honest refutation.}
+  \label{fig:proxy-gas}
+\end{figure}
+
+\subsection{Experiment 2 \& 3: Foundry EVM Gas Profile, Amortization, and Deterrence Bonds}
+
+Executing \texttt{forge test --gas-report} directly on \texttt{StakeSlashingAdapterTest} (Solc 0.8.26, 256 fuzz runs, 15/15 contracts passing) yields exact EVM gas costs (Table~\ref{tab:gas}, Figure~\ref{fig:proxy-gas}B, Figure~\ref{fig:econ}):
+\begin{itemize}[leftmargin=18pt, itemsep=1pt, topsep=1pt]
+  \item \textbf{Base L2 Dispute Economics (\$0.0103/slash):} At Base Mainnet 0.01~gwei (ETH = \$3,000), a full slash cycle (\texttt{openSLAChallenge} + \texttt{finalizeSlash} = 342,021~gas) costs \textbf{\$0.0103} (vs.\ \$15.39 on Ethereum L1 at 15~gwei---1,500$\times$ cheaper), while refuting a false claim costs \textbf{52,198~gas (\$0.0016)}, giving honest providers a \textbf{3.71$\times$ gas advantage}.
+  \item \textbf{356$\times$--3,563$\times$ Gas Compression Over Pessimistic Verification:} Assuming an 80/20 slash-to-refutation mix on challenged calls, optimistic enforcement amortizes to \textbf{322.8~gas/call} (\$9.68/1M calls) at $q = 0.1\%$ dispute rate (\textbf{356.3$\times$} lower than 115,000~gas pessimistic verification) and \textbf{32.3~gas/call} (\$0.97/1M calls) at $q = 0.01\%$ (\textbf{3,563$\times$} lower).
+  \item \textbf{Capital-Efficient Deterrence (Figure~\ref{fig:econ}B):} Against a \$5.00 burst-shirking window (100 skipped reasoning calls at \$0.05/call), Amortia's default \texttt{slashBps=2000} ($\lambda=20\%$) requires a \$50 bond at $p_{\mathrm{det}}=50\%$ ($4\times$ less locked capital than $\lambda=5\%$'s \$200 bond) while avoiding hair-trigger wipeouts.
+\end{itemize}
+
+\begin{table}[!ht]
+\centering
+\caption{Real Foundry EVM gas costs for \texttt{StakeSlashingAdapter.sol} (Solc 0.8.26, 256 fuzz runs) and optimistic amortization.}
+\label{tab:gas}
+\setlength{\tabcolsep}{6.0pt}
+\renewcommand{\arraystretch}{1.12}
+\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Contract Operation / Dispute Regime} & \textbf{Measured Gas} & \textbf{Base L2 USD} & \textbf{Eth L1 USD} & \textbf{vs.\ Pessimistic} \\
+ & (EVM gas) & (@ 0.01 gwei) & (@ 15 gwei) & (115k gas/call) \\
+\midrule
+\texttt{stake()} (cold initial bond) & 45,377 & \$0.0014 & \$2.04 & One-time bond \\
+\texttt{unstake()} (cold withdrawal) & 43,071 & \$0.0013 & \$1.94 & One-time exit \\
+\texttt{refuteChallenge()} (honest defense) & \textbf{52,198} & \textbf{\$0.0016} & \$2.35 & \textbf{3.71$\times$ cheaper} \\
+\texttt{openSLAChallenge()} (median) & 193,477 & \$0.0058 & \$8.71 & Dispute only \\
+\texttt{finalizeSlash()} (50/50 + ERC-8004) & 148,544 & \$0.0045 & \$6.68 & Dispute only \\
+\midrule
+Optimistic @ $q = 0.01\%$ disputes & \textbf{32.3 / call} & \textbf{\$0.97 / 1M} & \$1,452 / 1M & \textbf{3,563$\times$ cut} \\
+Optimistic @ $q = 0.10\%$ disputes & \textbf{322.8 / call} & \textbf{\$9.68 / 1M} & \$14.5k / 1M & \textbf{356.3$\times$ cut} \\
+Optimistic @ $q = 1.00\%$ disputes & 3,227.5 / call & \$96.83 / 1M & \$145k / 1M & 35.6$\times$ cut \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.91\textwidth]{outcome-slashing-economics-light.pdf}
+  \caption{\textbf{Left (A):} Amortized EVM gas per call across dispute rates $q \in [10^{-3}\%, 10\%]$ (log--log), showing 356$\times$--3,563$\times$ savings vs.\ pessimistic per-call verification. \textbf{Right (B):} Minimum deterrence bond $K_{\min}(\lambda, p_{\mathrm{det}})$ against a \$5.00 burst-shirking window across slash fractions $\lambda \in \{5\%, 10\%, 20\%, 50\%\}$.}
+  \label{fig:econ}
+\end{figure}
+
+\vspace{-4pt}
+\section{Honest Audit Findings and Roadmap Implications}
+
+Evaluating \texttt{outcome} metering and \texttt{StakeSlashingAdapter.sol} end-to-end surfaces two concrete engineering upgrades for upcoming releases: (1)~syncing \texttt{EconomicMCPClient}'s local channel tracker on non-200 responses carrying \texttt{X-PAYMENT-RESPONSE} in \texttt{per\_call} mode, and (2)~adding a small refundable challenger bond ($B_{\mathrm{ch}} \ge \$0.50$) in \texttt{StakeSlashingAdapter v2} that forfeits to the honest provider on \texttt{refuteChallenge()}, closing the low-fee Base L2 spam-griefing vector completely. Combined with sub-microsecond \texttt{outcome} billing (\textbf{0.34~$\mu$s}), Amortia delivers enterprise zero-cost fault guarantees at negligible runtime and L2 overhead.
+
+\noindent{\small\color{AmortiaSlate} Reproducible code and Foundry gas logs live in \texttt{tn07\_outcome\_slashing}\\(\texttt{amortia.core.metering} \& \texttt{StakeSlashingAdapter.sol}, \href{https://github.com/amortia/amortia}{\texttt{github.com/amortia/amortia}}, Apache-2.0).}
+
+\end{document}

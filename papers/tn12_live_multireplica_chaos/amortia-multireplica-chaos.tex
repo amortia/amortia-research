@@ -1,0 +1,114 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1.9cm,top=1.7cm,bottom=1.75cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Live Stateless Multi-Replica Scaling, SIGKILL Chaos Recovery, and S3 WORM Parquet Auditing},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 12}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}Amortia Research $\cdot$ Technical Note \#12}
+\rhead{\footnotesize\color{AmortiaSlate}\texttt{amortia.cloud/research}}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\captionsetup{font=small,labelfont=bf}
+
+\title{\vspace{-0.8cm}\textbf{\Large Live Stateless Multi-Replica Scaling, \texttt{SIGKILL} Chaos Recovery,\\and S3 Object Lock (WORM) Parquet Auditing in \texttt{amortia-proxy}}\\[4pt]
+\normalsize\color{AmortiaSlate}Amortia Research Technical Note \#12 $\cdot$ Live Valkey~8, PostgreSQL~16 \& RustFS S3 WORM on \texttt{amortia v0.6.0 $\rightarrow$ v0.7.0}}
+
+\author{\textbf{Julius Lhamo Landes}\\
+\small Amortia Research, Zurich, Switzerland $\cdot$ \texttt{julius.landes@amortia.cloud}}
+\date{\small December 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+\noindent Scaling an economic middleware proxy horizontally across stateless Kubernetes pods (\texttt{HPA >= 2}) without sticky ingress routing introduces three classic distributed-systems hazards: (i)~concurrent nonce races and double-spend windows on shared payment channels, (ii)~permanent capacity-slot leaks when pods crash mid-flight under \texttt{SIGKILL} (\texttt{OOMKilled}), and (iii)~loss of local audit logs on ephemeral container disks. In \texttt{amortia v0.6.0}, we introduced a stateless Redis/Valkey backend (pure-Lua arbitrary-precision \texttt{uint256} CAS + TTL-leased Sorted-Set shared \texttt{VirtualAMMPool} slots), a multi-writer pooled PostgreSQL backend (\texttt{psycopg\_pool} + \texttt{SELECT ... FOR UPDATE} with \texttt{UniqueViolation} retry), and columnar Apache Parquet + S3/GCS WORM audit sinks. This technical note validates all three backends live across \textbf{three independent OS \texttt{amortia-proxy} processes} running against real Dockerized \textbf{Valkey~8}, \textbf{PostgreSQL~16}, and \textbf{RustFS S3 Object Lock (WORM)} servers. Across four live experiments, we measure: (1)~\textbf{0 errors} across 4,824 stateless round-robin calls ($C \in \{1,10,30,60,100\}$), with Valkey~8 achieving \textbf{2.51\,ms} end-to-end p50 at $C=1$ ($2.22\times$ faster than PostgreSQL~16's $5.57$\,ms) and \textbf{1,060.4\,req/s} peak cluster throughput at $C=10$ (vs.\ $911.4$\,req/s PostgreSQL~16); (2)~\textbf{10/10 exact single-winner} resolution (\textbf{0 double-spends}, 230/230 HTTP~402 rejections) under 24-way simultaneous identical-nonce races on both Valkey~8 and PostgreSQL~16; (3)~exact \textbf{0.0000\%} cross-pod \texttt{VirtualAMMPool} price convergence ($2{,}778$\,wei vs.\ $2{,}778$\,wei theory at $N=8, R_0=20$) followed by automatic ZSET lease reaping to \textbf{0.0 leaked slots} within \textbf{1.566\,s} of a hard \texttt{SIGKILL} (\texttt{kill -9}) on Pod~1; and (4)~\textbf{600/600} live cross-segment \texttt{amortia-audit verify} receipts directly from S3 Object Lock (\texttt{GOVERNANCE}) Parquet segments at \textbf{2,369.8\,rec/s} with \textbf{1.91--2.22$\times$} storage compression vs.\ JSONL. Live validation also surfaced two concrete S3/MinIO-compatible client fixes (\texttt{ChecksumAlgorithm="SHA256"} and \texttt{endpoint\_url} URI parsing) shipped upstream for \texttt{v0.7.0}.
+\end{abstract}
+
+\section{Live Multi-Replica Experimental Topology}
+Rather than relying on in-process database mocks, we deploy three real containerized backing stores alongside four isolated OS processes on Apple Silicon (\texttt{arm64}, Python~3.12.16, C \texttt{libsecp256k1} via \texttt{coincurve~21.0.0}, \texttt{uvloop}, \texttt{redis~8.2.1}, \texttt{psycopg~3.3.10}, \texttt{psycopg\_pool~3.3.4}, \texttt{pyarrow~26.0.1}, \texttt{boto3~1.45.1}):
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Three Stateless \texttt{amortia-proxy} Replicas (\texttt{:18101--18103}):} Independent \texttt{uvicorn} processes wrapping one shared unmodified MCP server (\texttt{:18100}). Every client rotates across pods on \emph{every single request} (zero sticky routing).
+  \item \textbf{Real Backing Containers:} Valkey~8 (\texttt{valkey:8-alpine}, \texttt{:16379}), PostgreSQL~16 (\texttt{postgres:16-alpine}, \texttt{:15432}, pool \texttt{min=2}, \texttt{max=16}), and Apache-2.0 RustFS (\texttt{rustfs:latest}, \texttt{:19000}, S3 Object Lock).
+\end{enumerate}
+
+\section{Experiment A \& B: Stateless Scaling and Adversarial Multi-Pod Races}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{multireplica-throughput-latency-light.pdf}
+  \caption{\textbf{Live 3-Replica Stateless Scaling (4,824 Live Calls, Zero Sticky Routing).} Left: Cluster throughput across $C \in \{1,10,30,60,100\}$ on real Valkey~8 (pure-Lua \texttt{uint256} CAS) vs.\ PostgreSQL~16 (\texttt{psycopg\_pool} + \texttt{SELECT ... FOR UPDATE}), with 0 errors across every run. Right: Low-contention latency quantiles ($C=1, 10$) and Experiment~B's 24-way simultaneous identical-nonce race confirmation (10/10 exact single-winner trials on both backends).}
+  \label{fig:scaling}
+\end{figure}
+
+Table~\ref{tab:scaling} summarizes live round-robin throughput and end-to-end latency (including client EIP-712 signing, OS TCP, proxy verification, atomic database CAS, upstream MCP execution, and provider EIP-191 receipt signing).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Backend (3 Replicas)} & \textbf{$C$} & \textbf{Calls} & \textbf{RPS} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{p99 (ms)} & \textbf{Errors} \\
+\midrule
+Valkey 8 (\texttt{uint256} Lua CAS) & 1 & 12 & 375.3 & \textbf{2.51} & \textbf{2.79} & \textbf{2.88} & 0 \\
+Valkey 8 (\texttt{uint256} Lua CAS) & 10 & 120 & \textbf{1,060.4} & \textbf{7.96} & \textbf{13.24} & \textbf{18.26} & 0 \\
+Valkey 8 (\texttt{uint256} Lua CAS) & 30 & 360 & 704.1 & 33.31 & 91.55 & 141.81 & 0 \\
+Valkey 8 (\texttt{uint256} Lua CAS) & 60 & 720 & 527.0 & 76.20 & 255.67 & 408.01 & 0 \\
+Valkey 8 (\texttt{uint256} Lua CAS) & 100 & 1,200 & 430.2 & 151.13 & 550.57 & 794.98 & 0 \\
+\midrule
+PostgreSQL 16 (Pool + \texttt{FOR UPDATE}) & 1 & 12 & 168.8 & 5.57 & 6.72 & 7.35 & 0 \\
+PostgreSQL 16 (Pool + \texttt{FOR UPDATE}) & 10 & 120 & 911.4 & 9.85 & 14.74 & 19.50 & 0 \\
+PostgreSQL 16 (Pool + \texttt{FOR UPDATE}) & 30 & 360 & 580.4 & 36.29 & 110.52 & 158.68 & 0 \\
+PostgreSQL 16 (Pool + \texttt{FOR UPDATE}) & 60 & 720 & 496.0 & 87.26 & 271.78 & 381.29 & 0 \\
+PostgreSQL 16 (Pool + \texttt{FOR UPDATE}) & 100 & 1,200 & 515.1 & 124.06 & 445.55 & 698.63 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Live 3-replica stateless throughput and latency across real Valkey~8 and PostgreSQL~16 (4,824 calls, 0 errors).}
+\label{tab:scaling}
+\end{table}
+
+\noindent\textbf{Single-Host Saturation Note:} Valkey~8 cuts single-stream latency \textbf{2.22$\times$} ($2.51$\,ms vs.\ $5.57$\,ms) and leads peak cluster throughput at $C=10$ (\textbf{1,060.4} vs.\ $911.4$\,req/s). Above $C \ge 30$, throughput tapers on both backends because all three proxy processes, one upstream server, one single-process Python load generator (performing live EIP-712 signing), and the Docker VM share one local machine and default \texttt{asyncio.to\_thread} worker pools. Under real distributed Kubernetes nodes, each pod runs with dedicated CPU and network budgets.
+
+\noindent\textbf{Adversarial Multi-Pod Race (Experiment~B):} Across 10 trials per backend, 24 concurrent clients blasted an identical signed \texttt{nonce=1} voucher for a brand-new channel simultaneously across all three pods ($240$ hostile requests per backend). Both \textbf{Valkey~8} (pure-Lua decimal \texttt{uint256} CAS) and \textbf{PostgreSQL~16} (\texttt{SELECT ... FOR UPDATE} + automatic \texttt{UniqueViolation} SQLSTATE \texttt{23505} rollback/retry) achieved \textbf{10/10 exact single-winner trials} ($10$ HTTP~200 commits, $230$ HTTP~402 stale-nonce rejections, $0$ HTTP~5xx errors, \textbf{0 double-spends}).
+
+\section{Experiment C \& D: \texttt{SIGKILL} Chaos Recovery and Live S3 WORM Parquet}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{sigkill-chaos-and-worm-parquet-light.pdf}
+  \caption{\textbf{Pod-Crash Recovery Under \texttt{SIGKILL} and Live S3 WORM Parquet Auditing.} Left: Pod~2 live quoted \texttt{VirtualAMMPool} price ($R_0=20, p_0=1{,}000$\,wei) matches exact Little's-Law theory ($2{,}778$\,wei) while Pod~1 holds 8 slow requests; after hard \texttt{SIGKILL} on Pod~1, Valkey ZSET reaping restores exact $0.0$ leaked slots and $1{,}000$\,wei at $t=1.566$\,s. Right: 600 live signed receipts flushed across 6 \texttt{GOVERNANCE}-locked Parquet segments compress $1.91\times$ ($2.22\times$ single-file) vs.\ JSONL and verify 600/600 at 2,369.8\,rec/s.}
+  \label{fig:chaos}
+\end{figure}
+
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt]
+  \item \textbf{Cross-Pod Little's-Law Convergence \& \texttt{SIGKILL} Reaping (Experiment~C):} All three pods ran \texttt{pricing\_mode="amm"} ($R_0=20$, $p_0=1{,}000$\,wei, lease TTL $2.0$\,s). Opening 8 slow (5\,s) calls exclusively against Pod~1 immediately moved Pod~2 and Pod~3 live \texttt{/econ/status} spot quotes to \textbf{2,778\,wei}---an exact \textbf{0.0000\%} error against $p(8) = 1{,}000 \cdot (20 / (20-8))^2 = 2{,}777.8$\,wei. Sending a hard \texttt{SIGKILL} (\texttt{kill -9}, bypassing all Python \texttt{finally} blocks) to Pod~1 left 8 orphaned ZSET members; Valkey's \texttt{ZREMRANGEBYSCORE} reaper atomically cleared all 8 leases to \textbf{0.0 leaked slots} and restored $1{,}000$\,wei at \textbf{$t=1.566$\,s} post-\texttt{SIGKILL} ($\approx 2.02$\,s since lease acquisition).
+  \item \textbf{Live S3 Object Lock (WORM) Parquet Verification (Experiment~D):} Streaming 600 live proxy calls (\texttt{batch\_size=100}, \texttt{worm=governance}) flushed 6 Snappy-compressed Parquet segments into live RustFS S3 ($436.6$\,KiB total; $376.5$\,KiB single-file vs.\ $835.2$\,KiB canonical JSONL = \textbf{1.91--2.22$\times$ smaller}). Querying \texttt{get\_object\_retention} confirmed \texttt{GOVERNANCE} on \textbf{6/6} objects, and \texttt{verify\_audit\_ledger} verified \textbf{600/600} cross-segment vouchers, receipts, SHA-256 \texttt{output\_hash}es, and hash chains in \textbf{0.253\,s} (\textbf{2,369.8\,rec/s}).
+  \item \textbf{Closed-Loop Fixes Shipped for \texttt{v0.7.0}:} Testing against real S3 Object Lock caught two server requirements absent from fake-client tests: (1)~sending SHA-256 algorithm metadata (\texttt{ChecksumAlgorithm}) alongside \texttt{ChecksumSHA256} on \texttt{put\_object} for strict Object Lock validation, and (2)~parsing \texttt{endpoint\_url} query parameters and env overrides in our S3 loader (\texttt{load\_audit\_records}) so \texttt{amortia-audit verify} works natively against RustFS, MinIO, and Cloudflare R2. Both fixes and a GitHub Actions live-services CI job (Valkey~8 + PostgreSQL~16 + RustFS) are wired upstream.
+\end{itemize}
+
+\end{document}

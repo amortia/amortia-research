@@ -1,0 +1,723 @@
+{
+  "meta": {
+    "solc_version": "0.8.26",
+    "optimizer_runs": 200,
+    "base_l2_gwei": 0.01,
+    "eth_usd": 3000.0,
+    "erc1271_gas_stipend": 50000
+  },
+  "batch_scaling": {
+    "eoa_eip712": {
+      "cold": {
+        "1": {
+          "k_tenants": 1,
+          "gas_internal": 100782,
+          "total_tx_gas": 124682,
+          "gas_per_tenant": 124682.0,
+          "usd_tx_base": 0.00374,
+          "usd_per_tenant_base": 0.00374,
+          "gas_per_call_at_500_calls": 249.36,
+          "usd_per_1m_calls_at_500_calls": 7.481
+        },
+        "5": {
+          "k_tenants": 5,
+          "gas_internal": 264336,
+          "total_tx_gas": 299836,
+          "gas_per_tenant": 59967.2,
+          "usd_tx_base": 0.009,
+          "usd_per_tenant_base": 0.001799,
+          "gas_per_call_at_500_calls": 119.93,
+          "usd_per_1m_calls_at_500_calls": 3.598
+        },
+        "10": {
+          "k_tenants": 10,
+          "gas_internal": 491009,
+          "total_tx_gas": 541009,
+          "gas_per_tenant": 54100.9,
+          "usd_tx_base": 0.01623,
+          "usd_per_tenant_base": 0.001623,
+          "gas_per_call_at_500_calls": 108.2,
+          "usd_per_1m_calls_at_500_calls": 3.246
+        },
+        "25": {
+          "k_tenants": 25,
+          "gas_internal": 1175145,
+          "total_tx_gas": 1268645,
+          "gas_per_tenant": 50745.8,
+          "usd_tx_base": 0.03806,
+          "usd_per_tenant_base": 0.001522,
+          "gas_per_call_at_500_calls": 101.49,
+          "usd_per_1m_calls_at_500_calls": 3.045
+        },
+        "50": {
+          "k_tenants": 50,
+          "gas_internal": 2336111,
+          "total_tx_gas": 2502111,
+          "gas_per_tenant": 50042.2,
+          "usd_tx_base": 0.07506,
+          "usd_per_tenant_base": 0.001501,
+          "gas_per_call_at_500_calls": 100.08,
+          "usd_per_1m_calls_at_500_calls": 3.003
+        },
+        "100": {
+          "k_tenants": 100,
+          "gas_internal": 4731036,
+          "total_tx_gas": 5042036,
+          "gas_per_tenant": 50420.4,
+          "usd_tx_base": 0.15126,
+          "usd_per_tenant_base": 0.001513,
+          "gas_per_call_at_500_calls": 100.84,
+          "usd_per_1m_calls_at_500_calls": 3.025
+        }
+      },
+      "warm": {
+        "1": {
+          "k_tenants": 1,
+          "gas_internal": 62038,
+          "total_tx_gas": 85938,
+          "gas_per_tenant": 85938.0,
+          "usd_tx_base": 0.00258,
+          "usd_per_tenant_base": 0.002578,
+          "gas_per_call_at_500_calls": 171.88,
+          "usd_per_1m_calls_at_500_calls": 5.156
+        },
+        "5": {
+          "k_tenants": 5,
+          "gas_internal": 173878,
+          "total_tx_gas": 209378,
+          "gas_per_tenant": 41875.6,
+          "usd_tx_base": 0.00628,
+          "usd_per_tenant_base": 0.001256,
+          "gas_per_call_at_500_calls": 83.75,
+          "usd_per_1m_calls_at_500_calls": 2.513
+        },
+        "10": {
+          "k_tenants": 10,
+          "gas_internal": 313769,
+          "total_tx_gas": 363769,
+          "gas_per_tenant": 36376.9,
+          "usd_tx_base": 0.01091,
+          "usd_per_tenant_base": 0.001091,
+          "gas_per_call_at_500_calls": 72.75,
+          "usd_per_1m_calls_at_500_calls": 2.183
+        },
+        "25": {
+          "k_tenants": 25,
+          "gas_internal": 733534,
+          "total_tx_gas": 827034,
+          "gas_per_tenant": 33081.4,
+          "usd_tx_base": 0.02481,
+          "usd_per_tenant_base": 0.000992,
+          "gas_per_call_at_500_calls": 66.16,
+          "usd_per_1m_calls_at_500_calls": 1.985
+        },
+        "50": {
+          "k_tenants": 50,
+          "gas_internal": 1434794,
+          "total_tx_gas": 1600794,
+          "gas_per_tenant": 32015.9,
+          "usd_tx_base": 0.04802,
+          "usd_per_tenant_base": 0.00096,
+          "gas_per_call_at_500_calls": 64.03,
+          "usd_per_1m_calls_at_500_calls": 1.921
+        },
+        "100": {
+          "k_tenants": 100,
+          "gas_internal": 2842206,
+          "total_tx_gas": 3153206,
+          "gas_per_tenant": 31532.1,
+          "usd_tx_base": 0.0946,
+          "usd_per_tenant_base": 0.000946,
+          "gas_per_call_at_500_calls": 63.06,
+          "usd_per_1m_calls_at_500_calls": 1.892
+        }
+      }
+    },
+    "erc1271_1of1": {
+      "cold": {
+        "1": {
+          "k_tenants": 1,
+          "gas_internal": 85237,
+          "total_tx_gas": 109137,
+          "gas_per_tenant": 109137.0,
+          "usd_tx_base": 0.00327,
+          "usd_per_tenant_base": 0.003274,
+          "gas_per_call_at_500_calls": 218.27,
+          "usd_per_1m_calls_at_500_calls": 6.548
+        },
+        "5": {
+          "k_tenants": 5,
+          "gas_internal": 272152,
+          "total_tx_gas": 307652,
+          "gas_per_tenant": 61530.4,
+          "usd_tx_base": 0.00923,
+          "usd_per_tenant_base": 0.001846,
+          "gas_per_call_at_500_calls": 123.06,
+          "usd_per_1m_calls_at_500_calls": 3.692
+        },
+        "10": {
+          "k_tenants": 10,
+          "gas_internal": 506976,
+          "total_tx_gas": 556976,
+          "gas_per_tenant": 55697.6,
+          "usd_tx_base": 0.01671,
+          "usd_per_tenant_base": 0.001671,
+          "gas_per_call_at_500_calls": 111.4,
+          "usd_per_1m_calls_at_500_calls": 3.342
+        },
+        "25": {
+          "k_tenants": 25,
+          "gas_internal": 1216608,
+          "total_tx_gas": 1310108,
+          "gas_per_tenant": 52404.3,
+          "usd_tx_base": 0.0393,
+          "usd_per_tenant_base": 0.001572,
+          "gas_per_call_at_500_calls": 104.81,
+          "usd_per_1m_calls_at_500_calls": 3.144
+        },
+        "50": {
+          "k_tenants": 50,
+          "gas_internal": 2424576,
+          "total_tx_gas": 2590576,
+          "gas_per_tenant": 51811.5,
+          "usd_tx_base": 0.07772,
+          "usd_per_tenant_base": 0.001554,
+          "gas_per_call_at_500_calls": 103.62,
+          "usd_per_1m_calls_at_500_calls": 3.109
+        },
+        "100": {
+          "k_tenants": 100,
+          "gas_internal": 4930330,
+          "total_tx_gas": 5241330,
+          "gas_per_tenant": 52413.3,
+          "usd_tx_base": 0.15724,
+          "usd_per_tenant_base": 0.001572,
+          "gas_per_call_at_500_calls": 104.83,
+          "usd_per_1m_calls_at_500_calls": 3.145
+        }
+      },
+      "warm": {
+        "1": {
+          "k_tenants": 1,
+          "gas_internal": 63577,
+          "total_tx_gas": 87477,
+          "gas_per_tenant": 87477.0,
+          "usd_tx_base": 0.00262,
+          "usd_per_tenant_base": 0.002624,
+          "gas_per_call_at_500_calls": 174.95,
+          "usd_per_1m_calls_at_500_calls": 5.249
+        },
+        "5": {
+          "k_tenants": 5,
+          "gas_internal": 181659,
+          "total_tx_gas": 217159,
+          "gas_per_tenant": 43431.8,
+          "usd_tx_base": 0.00651,
+          "usd_per_tenant_base": 0.001303,
+          "gas_per_call_at_500_calls": 86.86,
+          "usd_per_1m_calls_at_500_calls": 2.606
+        },
+        "10": {
+          "k_tenants": 10,
+          "gas_internal": 329377,
+          "total_tx_gas": 379377,
+          "gas_per_tenant": 37937.7,
+          "usd_tx_base": 0.01138,
+          "usd_per_tenant_base": 0.001138,
+          "gas_per_call_at_500_calls": 75.88,
+          "usd_per_1m_calls_at_500_calls": 2.276
+        },
+        "25": {
+          "k_tenants": 25,
+          "gas_internal": 773184,
+          "total_tx_gas": 866684,
+          "gas_per_tenant": 34667.4,
+          "usd_tx_base": 0.026,
+          "usd_per_tenant_base": 0.00104,
+          "gas_per_call_at_500_calls": 69.33,
+          "usd_per_1m_calls_at_500_calls": 2.08
+        },
+        "50": {
+          "k_tenants": 50,
+          "gas_internal": 1515334,
+          "total_tx_gas": 1681334,
+          "gas_per_tenant": 33626.7,
+          "usd_tx_base": 0.05044,
+          "usd_per_tenant_base": 0.001009,
+          "gas_per_call_at_500_calls": 67.25,
+          "usd_per_1m_calls_at_500_calls": 2.018
+        },
+        "100": {
+          "k_tenants": 100,
+          "gas_internal": 3009036,
+          "total_tx_gas": 3320036,
+          "gas_per_tenant": 33200.4,
+          "usd_tx_base": 0.0996,
+          "usd_per_tenant_base": 0.000996,
+          "gas_per_call_at_500_calls": 66.4,
+          "usd_per_1m_calls_at_500_calls": 1.992
+        }
+      }
+    },
+    "erc1271_session_key": {
+      "cold": {
+        "1": {
+          "k_tenants": 1,
+          "gas_internal": 87485,
+          "total_tx_gas": 111385,
+          "gas_per_tenant": 111385.0,
+          "usd_tx_base": 0.00334,
+          "usd_per_tenant_base": 0.003342,
+          "gas_per_call_at_500_calls": 222.77,
+          "usd_per_1m_calls_at_500_calls": 6.683
+        },
+        "5": {
+          "k_tenants": 5,
+          "gas_internal": 283498,
+          "total_tx_gas": 318998,
+          "gas_per_tenant": 63799.6,
+          "usd_tx_base": 0.00957,
+          "usd_per_tenant_base": 0.001914,
+          "gas_per_call_at_500_calls": 127.6,
+          "usd_per_1m_calls_at_500_calls": 3.828
+        },
+        "10": {
+          "k_tenants": 10,
+          "gas_internal": 530144,
+          "total_tx_gas": 580144,
+          "gas_per_tenant": 58014.4,
+          "usd_tx_base": 0.0174,
+          "usd_per_tenant_base": 0.00174,
+          "gas_per_call_at_500_calls": 116.03,
+          "usd_per_1m_calls_at_500_calls": 3.481
+        },
+        "25": {
+          "k_tenants": 25,
+          "gas_internal": 1277776,
+          "total_tx_gas": 1371276,
+          "gas_per_tenant": 54851.0,
+          "usd_tx_base": 0.04114,
+          "usd_per_tenant_base": 0.001646,
+          "gas_per_call_at_500_calls": 109.7,
+          "usd_per_1m_calls_at_500_calls": 3.291
+        },
+        "50": {
+          "k_tenants": 50,
+          "gas_internal": 2557452,
+          "total_tx_gas": 2723452,
+          "gas_per_tenant": 54469.0,
+          "usd_tx_base": 0.0817,
+          "usd_per_tenant_base": 0.001634,
+          "gas_per_call_at_500_calls": 108.94,
+          "usd_per_1m_calls_at_500_calls": 3.268
+        },
+        "100": {
+          "k_tenants": 100,
+          "gas_internal": 5238279,
+          "total_tx_gas": 5549279,
+          "gas_per_tenant": 55492.8,
+          "usd_tx_base": 0.16648,
+          "usd_per_tenant_base": 0.001665,
+          "gas_per_call_at_500_calls": 110.99,
+          "usd_per_1m_calls_at_500_calls": 3.33
+        }
+      },
+      "warm": {
+        "1": {
+          "k_tenants": 1,
+          "gas_internal": 65796,
+          "total_tx_gas": 89696,
+          "gas_per_tenant": 89696.0,
+          "usd_tx_base": 0.00269,
+          "usd_per_tenant_base": 0.002691,
+          "gas_per_call_at_500_calls": 179.39,
+          "usd_per_1m_calls_at_500_calls": 5.382
+        },
+        "5": {
+          "k_tenants": 5,
+          "gas_internal": 192811,
+          "total_tx_gas": 228311,
+          "gas_per_tenant": 45662.2,
+          "usd_tx_base": 0.00685,
+          "usd_per_tenant_base": 0.00137,
+          "gas_per_call_at_500_calls": 91.32,
+          "usd_per_1m_calls_at_500_calls": 2.74
+        },
+        "10": {
+          "k_tenants": 10,
+          "gas_internal": 351668,
+          "total_tx_gas": 401668,
+          "gas_per_tenant": 40166.8,
+          "usd_tx_base": 0.01205,
+          "usd_per_tenant_base": 0.001205,
+          "gas_per_call_at_500_calls": 80.33,
+          "usd_per_1m_calls_at_500_calls": 2.41
+        },
+        "25": {
+          "k_tenants": 25,
+          "gas_internal": 828936,
+          "total_tx_gas": 922436,
+          "gas_per_tenant": 36897.4,
+          "usd_tx_base": 0.02767,
+          "usd_per_tenant_base": 0.001107,
+          "gas_per_call_at_500_calls": 73.79,
+          "usd_per_1m_calls_at_500_calls": 2.214
+        },
+        "50": {
+          "k_tenants": 50,
+          "gas_internal": 1626861,
+          "total_tx_gas": 1792861,
+          "gas_per_tenant": 35857.2,
+          "usd_tx_base": 0.05379,
+          "usd_per_tenant_base": 0.001076,
+          "gas_per_call_at_500_calls": 71.71,
+          "usd_per_1m_calls_at_500_calls": 2.151
+        },
+        "100": {
+          "k_tenants": 100,
+          "gas_internal": 3232136,
+          "total_tx_gas": 3543136,
+          "gas_per_tenant": 35431.4,
+          "usd_tx_base": 0.10629,
+          "usd_per_tenant_base": 0.001063,
+          "gas_per_call_at_500_calls": 70.86,
+          "usd_per_1m_calls_at_500_calls": 2.126
+        }
+      }
+    },
+    "erc1271_2of3_safe": {
+      "cold": {
+        "1": {
+          "k_tenants": 1,
+          "gas_internal": 90019,
+          "total_tx_gas": 114969,
+          "gas_per_tenant": 114969.0,
+          "usd_tx_base": 0.00345,
+          "usd_per_tenant_base": 0.003449,
+          "gas_per_call_at_500_calls": 229.94,
+          "usd_per_1m_calls_at_500_calls": 6.898
+        },
+        "5": {
+          "k_tenants": 5,
+          "gas_internal": 296170,
+          "total_tx_gas": 336920,
+          "gas_per_tenant": 67384.0,
+          "usd_tx_base": 0.01011,
+          "usd_per_tenant_base": 0.002022,
+          "gas_per_call_at_500_calls": 134.77,
+          "usd_per_1m_calls_at_500_calls": 4.043
+        },
+        "10": {
+          "k_tenants": 10,
+          "gas_internal": 555508,
+          "total_tx_gas": 616008,
+          "gas_per_tenant": 61600.8,
+          "usd_tx_base": 0.01848,
+          "usd_per_tenant_base": 0.001848,
+          "gas_per_call_at_500_calls": 123.2,
+          "usd_per_1m_calls_at_500_calls": 3.696
+        },
+        "25": {
+          "k_tenants": 25,
+          "gas_internal": 1341113,
+          "total_tx_gas": 1460863,
+          "gas_per_tenant": 58434.5,
+          "usd_tx_base": 0.04383,
+          "usd_per_tenant_base": 0.001753,
+          "gas_per_call_at_500_calls": 116.87,
+          "usd_per_1m_calls_at_500_calls": 3.506
+        },
+        "50": {
+          "k_tenants": 50,
+          "gas_internal": 2684995,
+          "total_tx_gas": 2903495,
+          "gas_per_tenant": 58069.9,
+          "usd_tx_base": 0.0871,
+          "usd_per_tenant_base": 0.001742,
+          "gas_per_call_at_500_calls": 116.14,
+          "usd_per_1m_calls_at_500_calls": 3.484
+        },
+        "100": {
+          "k_tenants": 100,
+          "gas_internal": 5496855,
+          "total_tx_gas": 5912855,
+          "gas_per_tenant": 59128.6,
+          "usd_tx_base": 0.17739,
+          "usd_per_tenant_base": 0.001774,
+          "gas_per_call_at_500_calls": 118.26,
+          "usd_per_1m_calls_at_500_calls": 3.548
+        }
+      },
+      "warm": {
+        "1": {
+          "k_tenants": 1,
+          "gas_internal": 68345,
+          "total_tx_gas": 93295,
+          "gas_per_tenant": 93295.0,
+          "usd_tx_base": 0.0028,
+          "usd_per_tenant_base": 0.002799,
+          "gas_per_call_at_500_calls": 186.59,
+          "usd_per_1m_calls_at_500_calls": 5.598
+        },
+        "5": {
+          "k_tenants": 5,
+          "gas_internal": 205493,
+          "total_tx_gas": 246243,
+          "gas_per_tenant": 49248.6,
+          "usd_tx_base": 0.00739,
+          "usd_per_tenant_base": 0.001477,
+          "gas_per_call_at_500_calls": 98.5,
+          "usd_per_1m_calls_at_500_calls": 2.955
+        },
+        "10": {
+          "k_tenants": 10,
+          "gas_internal": 377001,
+          "total_tx_gas": 437501,
+          "gas_per_tenant": 43750.1,
+          "usd_tx_base": 0.01313,
+          "usd_per_tenant_base": 0.001313,
+          "gas_per_call_at_500_calls": 87.5,
+          "usd_per_1m_calls_at_500_calls": 2.625
+        },
+        "25": {
+          "k_tenants": 25,
+          "gas_internal": 892521,
+          "total_tx_gas": 1012271,
+          "gas_per_tenant": 40490.8,
+          "usd_tx_base": 0.03037,
+          "usd_per_tenant_base": 0.001215,
+          "gas_per_call_at_500_calls": 80.98,
+          "usd_per_1m_calls_at_500_calls": 2.429
+        },
+        "50": {
+          "k_tenants": 50,
+          "gas_internal": 1754119,
+          "total_tx_gas": 1972619,
+          "gas_per_tenant": 39452.4,
+          "usd_tx_base": 0.05918,
+          "usd_per_tenant_base": 0.001184,
+          "gas_per_call_at_500_calls": 78.9,
+          "usd_per_1m_calls_at_500_calls": 2.367
+        },
+        "100": {
+          "k_tenants": 100,
+          "gas_internal": 3488709,
+          "total_tx_gas": 3904709,
+          "gas_per_tenant": 39047.1,
+          "usd_tx_base": 0.11714,
+          "usd_per_tenant_base": 0.001171,
+          "gas_per_call_at_500_calls": 78.09,
+          "usd_per_1m_calls_at_500_calls": 2.343
+        }
+      }
+    }
+  },
+  "k50_warm_overhead": {
+    "eoa_eip712": {
+      "gas_per_tenant_k50_warm": 32015.9,
+      "delta_vs_eoa_gas_per_tenant": 0.0,
+      "delta_pct": 0.0,
+      "delta_gas_per_call_at_500_calls": 0.0,
+      "delta_usd_per_1m_calls_base": 0.0
+    },
+    "erc1271_1of1": {
+      "gas_per_tenant_k50_warm": 33626.7,
+      "delta_vs_eoa_gas_per_tenant": 1610.8,
+      "delta_pct": 5.0,
+      "delta_gas_per_call_at_500_calls": 3.22,
+      "delta_usd_per_1m_calls_base": 0.097
+    },
+    "erc1271_session_key": {
+      "gas_per_tenant_k50_warm": 35857.2,
+      "delta_vs_eoa_gas_per_tenant": 3841.3,
+      "delta_pct": 12.0,
+      "delta_gas_per_call_at_500_calls": 7.68,
+      "delta_usd_per_1m_calls_base": 0.23
+    },
+    "erc1271_2of3_safe": {
+      "gas_per_tenant_k50_warm": 39452.4,
+      "delta_vs_eoa_gas_per_tenant": 7436.5,
+      "delta_pct": 23.2,
+      "delta_gas_per_call_at_500_calls": 14.87,
+      "delta_usd_per_1m_calls_base": 0.446
+    }
+  },
+  "calls_amortization_k50_warm": {
+    "eoa_eip712": [
+      {
+        "calls_per_channel": 1,
+        "gas_per_call": 32015.9,
+        "usd_per_1m_calls_base": 960.477
+      },
+      {
+        "calls_per_channel": 10,
+        "gas_per_call": 3201.59,
+        "usd_per_1m_calls_base": 96.048
+      },
+      {
+        "calls_per_channel": 50,
+        "gas_per_call": 640.32,
+        "usd_per_1m_calls_base": 19.21
+      },
+      {
+        "calls_per_channel": 100,
+        "gas_per_call": 320.16,
+        "usd_per_1m_calls_base": 9.605
+      },
+      {
+        "calls_per_channel": 500,
+        "gas_per_call": 64.03,
+        "usd_per_1m_calls_base": 1.921
+      },
+      {
+        "calls_per_channel": 1000,
+        "gas_per_call": 32.02,
+        "usd_per_1m_calls_base": 0.96
+      },
+      {
+        "calls_per_channel": 5000,
+        "gas_per_call": 6.4,
+        "usd_per_1m_calls_base": 0.192
+      }
+    ],
+    "erc1271_1of1": [
+      {
+        "calls_per_channel": 1,
+        "gas_per_call": 33626.7,
+        "usd_per_1m_calls_base": 1008.801
+      },
+      {
+        "calls_per_channel": 10,
+        "gas_per_call": 3362.67,
+        "usd_per_1m_calls_base": 100.88
+      },
+      {
+        "calls_per_channel": 50,
+        "gas_per_call": 672.53,
+        "usd_per_1m_calls_base": 20.176
+      },
+      {
+        "calls_per_channel": 100,
+        "gas_per_call": 336.27,
+        "usd_per_1m_calls_base": 10.088
+      },
+      {
+        "calls_per_channel": 500,
+        "gas_per_call": 67.25,
+        "usd_per_1m_calls_base": 2.018
+      },
+      {
+        "calls_per_channel": 1000,
+        "gas_per_call": 33.63,
+        "usd_per_1m_calls_base": 1.009
+      },
+      {
+        "calls_per_channel": 5000,
+        "gas_per_call": 6.73,
+        "usd_per_1m_calls_base": 0.202
+      }
+    ],
+    "erc1271_session_key": [
+      {
+        "calls_per_channel": 1,
+        "gas_per_call": 35857.2,
+        "usd_per_1m_calls_base": 1075.716
+      },
+      {
+        "calls_per_channel": 10,
+        "gas_per_call": 3585.72,
+        "usd_per_1m_calls_base": 107.572
+      },
+      {
+        "calls_per_channel": 50,
+        "gas_per_call": 717.14,
+        "usd_per_1m_calls_base": 21.514
+      },
+      {
+        "calls_per_channel": 100,
+        "gas_per_call": 358.57,
+        "usd_per_1m_calls_base": 10.757
+      },
+      {
+        "calls_per_channel": 500,
+        "gas_per_call": 71.71,
+        "usd_per_1m_calls_base": 2.151
+      },
+      {
+        "calls_per_channel": 1000,
+        "gas_per_call": 35.86,
+        "usd_per_1m_calls_base": 1.076
+      },
+      {
+        "calls_per_channel": 5000,
+        "gas_per_call": 7.17,
+        "usd_per_1m_calls_base": 0.215
+      }
+    ],
+    "erc1271_2of3_safe": [
+      {
+        "calls_per_channel": 1,
+        "gas_per_call": 39452.4,
+        "usd_per_1m_calls_base": 1183.572
+      },
+      {
+        "calls_per_channel": 10,
+        "gas_per_call": 3945.24,
+        "usd_per_1m_calls_base": 118.357
+      },
+      {
+        "calls_per_channel": 50,
+        "gas_per_call": 789.05,
+        "usd_per_1m_calls_base": 23.671
+      },
+      {
+        "calls_per_channel": 100,
+        "gas_per_call": 394.52,
+        "usd_per_1m_calls_base": 11.836
+      },
+      {
+        "calls_per_channel": 500,
+        "gas_per_call": 78.9,
+        "usd_per_1m_calls_base": 2.367
+      },
+      {
+        "calls_per_channel": 1000,
+        "gas_per_call": 39.45,
+        "usd_per_1m_calls_base": 1.184
+      },
+      {
+        "calls_per_channel": 5000,
+        "gas_per_call": 7.89,
+        "usd_per_1m_calls_base": 0.237
+      }
+    ]
+  },
+  "onboarding": {
+    "eoa_two_tx_gas": 201688,
+    "eoa_two_tx_usd_base": 0.00605,
+    "eoa_requires_eth": true,
+    "eoa_user_signatures": 2,
+    "erc4337_atomic_paymaster_gas": 238051,
+    "erc4337_atomic_paymaster_usd_base": 0.00714,
+    "erc4337_requires_eth": false,
+    "erc4337_user_signatures": 1,
+    "paymaster_extra_usd_base": 0.00109,
+    "provider_o1_claim_usdc_gas": 91829
+  },
+  "dos_isolation": {
+    "safe_49_honest_1_bomb": {
+      "name": "dos_safe_49_honest_1_bomb",
+      "k": 50,
+      "gas_internal": 2414119,
+      "settled": 49,
+      "skipped": 1
+    },
+    "naive_reverted_all_50": {
+      "name": "dos_naive_reverted_all_50",
+      "k": 50,
+      "gas_internal": 2500000,
+      "settled": 0,
+      "skipped": 50
+    }
+  }
+}

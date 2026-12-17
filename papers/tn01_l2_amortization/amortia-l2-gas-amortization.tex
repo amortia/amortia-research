@@ -1,0 +1,292 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.1cm,top=2.2cm,bottom=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+% Brand colors (print-friendly light palette matching Amortia Brand Kit)
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeBorder}{HTML}{E2E8F0}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={1,130x Layer-2 Gas Amortization and O(1) Pull-Over-Push Solvency for Autonomous AI Agents},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 01}
+}
+
+\captionsetup{
+  font=small,
+  labelfont={bf,color=AmortiaNavy},
+  textfont={color=AmortiaSlate}
+}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{invariant}{Invariant}
+
+\lstdefinelanguage{Solidity}{
+  keywords={pragma,solidity,contract,struct,mapping,function,external,public,internal,view,pure,returns,return,require,for,uint256,uint64,uint8,address,bytes32,bytes,calldata,memory,emit,nonReentrant,payable,if},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]"
+}
+
+\lstset{
+  language=Solidity,
+  basicstyle=\ttfamily\footnotesize\color{AmortiaNavy},
+  keywordstyle=\bfseries\color{AmortiaBlue},
+  commentstyle=\itshape\color{AmortiaSlate},
+  stringstyle=\color{AmortiaEmerald},
+  backgroundcolor=\color{CodeBg},
+  frame=single,
+  rulecolor=\color{CodeBorder},
+  frameround=tttt,
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{AmortiaSlate},
+  numbersep=8pt,
+  xleftmargin=12pt,
+  framexleftmargin=12pt,
+  showstringspaces=false,
+  aboveskip=10pt,
+  belowskip=10pt
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}\textsc{Amortia Research Technical Note \#01}}
+\rhead{\footnotesize\color{AmortiaSlate}Base L2 Gas Amortization \& Pull-Over-Push Solvency}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\thispagestyle{plain}
+
+% Title Block
+{\footnotesize\bfseries\color{AmortiaBlue}AMORTIA RESEARCH \textbullet\ TECHNICAL NOTE \#01 \textbullet\ DECEMBER 2026}
+
+\vspace{4pt}
+{\LARGE\bfseries\color{AmortiaNavy} 1,130$\times$ Layer-2 Gas Amortization and $\mathcal{O}(1)$ Pull-Over-Push Solvency for Autonomous AI Agents}
+
+\vspace{8pt}
+{\normalsize\bfseries Julius Lhamo Landes} \quad
+{\small\color{AmortiaSlate} Amortia Research, Zurich, Switzerland \textbullet\ \href{mailto:julius.landes@amortia.cloud}{julius.landes@amortia.cloud}}
+
+{\small\color{AmortiaSlate}
+\href{https://amortia.cloud/research.html}{amortia.cloud/research} \textbullet\
+\href{https://github.com/amortia/amortia}{github.com/amortia/amortia} (Apache-2.0) \textbullet\
+Base Sepolia (\texttt{chainId 84532})
+}
+
+\vspace{10pt}
+\noindent\rule{\textwidth}{0.6pt}
+
+\begin{abstract}
+\noindent
+Per-request on-chain payment protocols such as HTTP \texttt{402} / \texttt{x402} execute one settlement transaction per tool invocation, incurring $\approx 89{,}132$ Layer-2 (L2) execution gas plus Layer-1 (L1) data-availability (DA) fees on every call. For high-frequency Model Context Protocol (MCP) and Agent-to-Agent (A2A) tool workloads where individual calls cost fractions of a cent, per-call on-chain settlement creates prohibitive fee overhead and latency coupling. We present and empirically evaluate Amortia's hybrid settlement rail: off-chain monotonic EIP-712 cumulative payment vouchers settled asynchronously via multi-channel batches in \texttt{EscrowBatchSettlement.sol}. Across a live Base Sepolia multi-channel sweep settling $16{,}500$ off-chain calls over $33$ channels ($K=500$ calls/channel, $C \in \{1,2,5,10,15\}$ channels/tx), L2 execution gas follows the linear model $G(C) = 42{,}852.2 + 36{,}402.1\,C$ ($R^2 = 0.999073$), compressing per-call execution gas from $89{,}132$ to \textbf{78.85 gas/call} (\textbf{1,130.4$\times$ amortization}) and total L1+L2 settlement cost to \textbf{\$2.93 per 1,000,000 calls} at $\$3{,}000$/ETH. By replacing push transfers inside settlement loops with internal Pull-Over-Push balance crediting, provider revenue withdrawal via \texttt{claimAllRevenue()} executes in exact \textbf{$\mathcal{O}(1)$ constant gas (37,478 gas)} across 33 aggregated channels while eliminating reverting-recipient batch griefing and preserving strict solvency conservation across both native ETH and Circle USDC channels.
+\end{abstract}
+
+\noindent\rule{\textwidth}{0.6pt}
+\vspace{4pt}
+
+\section{Introduction: Why Per-Call On-Chain Settlement Breaks at Agent Scale}
+
+Autonomous AI agents invoke external tools and peer specialist agents via MCP (\texttt{tools/call}) and A2A (\texttt{/a2a}) at machine cadence---often tens to hundreds of calls per task. Individual tool executions (vector retrieval, structured extraction, market-data lookup, or short open-weights LLM inference) routinely clear at $\$0.0001$--$\$0.005$ per call.
+
+First-generation web-native payment protocols (such as naive per-call \texttt{x402}) tie HTTP \texttt{402 Payment Required} directly to an on-chain token or ETH transfer on every invocation. Even on low-fee OP Stack rollups like Base, per-call settlement exhibits three structural bottlenecks:
+\begin{enumerate}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Fixed per-transaction overhead dominates micro-calls.} Every on-chain transaction pays the $21{,}000$ intrinsic gas floor, signature verification, storage updates, and an L1 data-availability (DA) blob/calldata posting fee. Measured directly on Base Sepolia, a single-call settlement consumes $G_{\text{x402}} = 89{,}132$ L2 gas plus $649.8\text{ nETH}$ in L1 DA fee---roughly $\$0.0036$ per call at $\$3{,}000$/ETH even under quiet network conditions ($0.00625$ gwei), and orders of magnitude more during L2 fee surges.
+  \item \textbf{Latency coupling.} Waiting for L2 block inclusion ($\approx 2$ seconds on Base) on the synchronous request path adds 200$\times$ more latency than Amortia's off-chain sidecar middleware ($<9\text{ ms}$ median overhead).
+  \item \textbf{Batch griefing in naive push loops.} Naively batching multiple client-to-provider payouts into a single transaction that performs external \texttt{.call\{value: delta\}("")} transfers inside a \texttt{for}-loop allows a single malicious or reverting provider contract to DoS settlement for every honest party in the batch.
+\end{enumerate}
+
+Amortia decouples \emph{real-time authorization} from \emph{asynchronous Layer-2 finality}. Clients pre-fund an on-chain escrow once, sign lightweight monotonic EIP-712 cumulative vouchers off-chain on every MCP/A2A call, and let providers settle accumulated deltas in multi-channel batches whenever economically optimal.
+
+\section{Protocol Design and Formal Solvency Invariants}
+
+\subsection{Monotonic Cumulative EIP-712 Payment Channels}
+
+For a client $u$, provider $p$, settlement asset $a \in \{\text{ETH}, \text{ERC-20}\}$, and channel identifier $c \in \mathbb{N}$, the canonical channel key is
+\[
+  \kappa(u, p, a, c) =
+  \begin{cases}
+    \mathrm{keccak256}(\mathrm{abi.encode}(u, p, c)) & \text{if } a = \text{ETH},\\
+    \mathrm{keccak256}(\mathrm{abi.encode}(u, p, a, c)) & \text{if } a \in \text{ERC-20}.
+  \end{cases}
+\]
+On the $k$-th off-chain invocation, after receiving an HTTP \texttt{402} dynamic price quote $q_k$, the client signs an EIP-712 structured voucher
+\[
+  v_k = \bigl(u, p, [a], c, A_k, m_k, n_k, \tau_k\bigr),
+\]
+where $A_k \ge A_{k-1} + q_k$ is the \emph{cumulative authorized ceiling}, $m_k$ is the per-call ceiling, $n_k$ is a strictly increasing sequence nonce, and $\tau_k$ is a Unix expiry timestamp. The sidecar verifies the signature and checks off-chain solvency in memory without touching the chain.
+
+Because only the \emph{latest} cumulative voucher $v_K$ is required on-chain to prove all $K$ off-chain calls, on-chain storage and calldata scale with the number of \emph{channels} $C$ rather than the number of \emph{tool calls} $C \cdot K$:
+\begin{equation}
+  g_{\text{call}}(C, K) = \frac{G_{\text{tx}}(C)}{C \cdot K} = \frac{G_0 + G_{\text{ch}} \cdot C}{C \cdot K} = \frac{1}{K}\left(\frac{G_0}{C} + G_{\text{ch}}\right).
+  \label{eq:amort}
+\end{equation}
+Equation~\eqref{eq:amort} reveals two orthogonal levers of gas compression:
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Temporal batching ($K$):} Accumulating $K$ calls on a single channel divides both $G_0$ and $G_{\text{ch}}$ by $K$.
+  \item \textbf{Cross-channel batching ($C$):} Settling $C$ distinct client channels in a single \texttt{settleBatch()} transaction amortizes the fixed transaction intercept $G_0$ across $C$, approaching the asymptotic floor $G_{\text{ch}} / K$.
+\end{itemize}
+
+\subsection{Pull-Over-Push Accounting and Conservation Invariants}
+
+In \texttt{EscrowBatchSettlement.sol}, every settlement loop modifies only internal storage mappings---\texttt{escrowBalance}, \texttt{settledAmount}, and \texttt{providerBalance} (or their ERC-20 equivalents keyed by \texttt{token})---and performs \textbf{zero external calls}:
+
+\begin{lstlisting}[caption={Core Pull-Over-Push settlement loop in \texttt{EscrowBatchSettlement.sol} (lines 202--226). Zero external calls occur inside the loop; \texttt{totalLiabilities} is conserved identically.}]
+for (uint256 i = 0; i < len; ++i) {
+    CumulativeVoucher calldata v = vouchers[i];
+    uint256 claimedTotal = actualTotals[i];
+
+    require(v.provider != address(0), "zero provider");
+    require(block.timestamp <= v.expiry, "voucher expired");
+    require(claimedTotal <= v.cumulativeAuthorized, "exceeds authorized");
+
+    address signer = _recoverSigner(voucherDigest(v), signatures[i]);
+    require(signer != address(0) && signer == v.client, "invalid signature");
+
+    bytes32 key = channelKey(v.client, v.provider, v.channelId);
+    uint256 prevSettled = settledAmount[key];
+    require(claimedTotal > prevSettled, "nothing new to settle");
+
+    uint256 delta = claimedTotal - prevSettled;
+    require(escrowBalance[v.client] >= delta, "insufficient escrow");
+
+    escrowBalance[v.client] -= delta;
+    settledAmount[key] = claimedTotal;
+    providerBalance[v.provider] += delta;
+    totalSettledDelta += delta;
+
+    emit ChannelSettled(key, v.client, v.provider, delta, claimedTotal, v.nonce);
+}
+\end{lstlisting}
+
+\begin{invariant}[Asset Conservation \& Solvency]
+At every quiescent state of \texttt{EscrowBatchSettlement.sol}, define total native ETH liabilities $L_{\text{ETH}}$ and ERC-20 token~$a$ liabilities $L_a$ as:
+\begin{align*}
+  L_{\text{ETH}} &= \sum_{u} \mathrm{escrowBalance}[u] + \sum_{p} \mathrm{providerBalance}[p], \\
+  L_a &= \sum_{u} \mathrm{tokenEscrowBalance}[a][u] + \sum_{p} \mathrm{tokenProviderBalance}[a][p].
+\end{align*}
+Then every deposit, settlement, withdrawal, and claim preserves:
+\begin{align*}
+  \mathrm{address(this).balance} &\;\ge\; \mathrm{totalLiabilities} \;=\; L_{\text{ETH}}, \\
+  \mathrm{IERC20}(a).\mathrm{balanceOf}(\mathrm{this}) &\;\ge\; \mathrm{totalTokenLiabilities}[a] \;=\; L_a.
+\end{align*}
+\end{invariant}
+
+\begin{proposition}[$\mathcal{O}(1)$ Provider Withdrawal and Griefing Immunity]
+Because \texttt{settleBatch()} and \texttt{settleBatchToken()} transfer each channel delta
+$\delta_i = \mathrm{claimedTotal}_i - \mathrm{settledAmount}[\kappa_i]$
+strictly between internal balance mappings, (i)~net liabilities $L_{\text{ETH}}$ and $L_a$ are conserved identically under settlement, (ii)~no external recipient contract is invoked during batch settlement (eliminating push-loop griefing and cross-channel reentrancy), and (iii)~provider withdrawal via \texttt{claimAllRevenue()} or \texttt{claimAllTokenRevenue()} reads and zeroes a single storage slot in $\mathcal{O}(1)$ gas, independent of the number of clients or settled channels $C$.
+\end{proposition}
+
+\subsection{Hardening Details for Dual ETH / Circle USDC Channels}
+
+Four implementation details protect production solvency across both native ETH and ERC-20 stablecoins (such as Circle USDC on Base):
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Signature malleability protection:} \texttt{\_recoverSigner()} rejects non-65-byte signatures, normalizes $v \in \{27, 28\}$, and enforces canonical low-$s$ values ($s \le \mathrm{SECP256K1N\_HALF}$).
+  \item \textbf{Domain separation:} Every EIP-712 digest binds \texttt{block.chainid} and \texttt{address(this)} via \texttt{DOMAIN\_SEPARATOR()}, preventing cross-chain or cross-deployment replay.
+  \item \textbf{Balance-delta ERC-20 deposits:} \texttt{depositToken()} credits $\Delta B = B_{\text{after}} - B_{\text{before}}$ (measured via \texttt{balanceOf(this)}), ensuring fee-on-transfer tokens cannot inflate credited escrow above custody.
+  \item \textbf{Strict CEI + reentrancy lock:} All external transfers (\texttt{withdraw}, \texttt{claimRevenue}, \texttt{claimAllRevenue}, and ERC-20 equivalents) run under \texttt{nonReentrant} strictly after state updates and event emission, with low-level return-data checks for non-standard ERC-20s.
+\end{itemize}
+
+\section{Live Base Sepolia Empirical Evaluation}
+
+\subsection{Experimental Setup and On-Chain Provenance}
+
+All measurements ran live on \textbf{Base Sepolia} (\texttt{chainId 84532}) against the deployed settlement contract \href{https://sepolia.basescan.org/address/0x82120fFb9F3e073Cc34e7829E2a59295313D9417}{\texttt{0x82120fFb9F3e073Cc34e7829E2a59295313D9417}}. We swept batch widths $C \in \{1, 2, 5, 10, 15\}$ channels per \texttt{settleBatch()} transaction, with each channel accumulating $K = 500$ off-chain MCP/A2A tool calls---settling $33$ distinct channels and $16{,}500$ off-chain calls in total. Immediately after the sweep, the provider invoked \texttt{claimAllRevenue()} once to withdraw aggregated revenue across all $33$ channels.
+
+Effective L2 gas price during the consecutive block window (blocks \texttt{66057423}--\texttt{66057460}) was constant at $p_{\text{L2}} = 0.00625\text{ gwei}$ ($6{,}250{,}000\text{ wei}$). OP Stack transaction receipts directly report both L2 execution gas (\texttt{gasUsed}) and exact L1 data-availability fee (\texttt{l1Fee}, \texttt{l1GasUsed}). USD figures use a reference price of $\$3{,}000$/ETH. The unbatched \texttt{x402} baseline ($K=1$, single-call settlement) was measured on the same network at $89{,}132$ L2 execution gas/call.
+
+\subsection{Multi-Channel Scaling Results}
+
+Table~\ref{tab:sepolia} reports every on-chain transaction from the sweep with full BaseScan provenance, and Figure~\ref{fig:scaling} visualizes per-call gas compression alongside batch scaling linearity and $\mathcal{O}(1)$ revenue withdrawal.
+
+\begin{table}[!ht]
+\centering
+\caption{Live Base Sepolia (\texttt{chainId 84532}) multi-channel \texttt{settleBatch()} sweep ($K=500$ off-chain calls/channel, $p_{\text{L2}} = 0.00625$ gwei) and post-sweep $\mathcal{O}(1)$ \texttt{claimAllRevenue()} across all 33 settled channels. Every transaction hash links directly to BaseScan.}
+\label{tab:sepolia}
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.18}
+\footnotesize
+\begin{tabular}{@{}rrrrrrrrl@{}}
+\toprule
+\textbf{Batch} & \textbf{Calls} & \textbf{Calldata} & \textbf{L2 Gas} & \textbf{Gas / Call} & \textbf{Amort.} & \textbf{L1 Fee} & \textbf{\$/1M Calls} & \textbf{BaseScan Proof} \\
+($C$) & ($C\cdot K$) & (bytes) & (total) & (L2 exec) & (vs x402) & Share & (L1+L2) & (Block / Tx) \\
+\midrule
+x402 ($K{=}1$) & 1 & 612 & 89,132 & 89,132.0 & $1.0\times$ & $\approx 53.9\%$ & $\approx\$3{,}620$ & Single-call baseline \\
+\midrule
+$C=1$ & 500 & 612 & 89,072 & 178.14 & $500.3\times$ & $53.86\%$ & \$7.24 & \href{https://sepolia.basescan.org/tx/0xa41889974d940667af00b4a15f4995ad3b15ddbc724d9c03ea6c6854bc7fb9af}{\texttt{66057423} / \texttt{0xa418..b9af}} \\
+$C=2$ & 1,000 & 1,028 & 109,026 & 109.03 & $817.5\times$ & $57.75\%$ & \$4.84 & \href{https://sepolia.basescan.org/tx/0x231080a5273a9f4ec8160d9bccb7550bc19dfb81a287ee258c6eca8ed76644b7}{\texttt{66057430} / \texttt{0x2310..44b7}} \\
+$C=5$ & 2,500 & 2,276 & 220,285 & 88.11 & $1{,}011.6\times$ & $53.26\%$ & \$3.54 & \href{https://sepolia.basescan.org/tx/0xe5984cde0a1e1e2034e0951b7add6e981966acf2d3a76f4c92ae17f276987787}{\texttt{66057438} / \texttt{0xe598..7787}} \\
+$C=10$ & 5,000 & 4,356 & 405,777 & 81.16 & $1{,}098.3\times$ & $50.70\%$ & \$3.09 & \href{https://sepolia.basescan.org/tx/0xe446af61484b090d846fbf1cab74baa1e3d9391f0074b8a02cce1e430810f358}{\texttt{66057446} / \texttt{0xe446..f358}} \\
+\textbf{$C=15$} & \textbf{7,500} & \textbf{6,436} & \textbf{591,369} & \textbf{78.85} & \textbf{1,130.4$\times$} & \textbf{49.59\%} & \textbf{\$2.93} & \href{https://sepolia.basescan.org/tx/0x31717bc86ba62cd65ca3a9a14ed416e087f376c824f99f43818b42a5d44d0a13}{\texttt{66057453} / \texttt{0x3171..0a13}} \\
+\midrule
+\texttt{claimAll} & 33 ch & --- & \textbf{37,478} & \textbf{$\mathcal{O}(1)$} & --- & $55.76\%$ & \$0.0016/tx & \href{https://sepolia.basescan.org/tx/0xe45b65ce8f2e5697f8f58d4d2fb1e9d92b6221d6badf121a757842fc7bb5042e}{\texttt{66057460} / \texttt{0xe45b..042e}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=\textwidth]{l2-gas-scaling-light.pdf}
+  \caption{\textbf{Left (A):} Per-call L2 execution gas falls from $89{,}132$ gas/call (unbatched \texttt{x402}) to $178.1$ gas/call at $C=1$ ($500\times$) and $78.85$ gas/call at $C=15$ ($1{,}130.4\times$). \textbf{Right (B):} Total batch gas scales cleanly linearly ($G(C) = 42{,}852.2 + 36{,}402.1\,C$, $R^2 = 0.9991$) while Pull-Over-Push revenue withdrawal via \texttt{claimAllRevenue()} remains flat at $37{,}478$ gas across all 33 aggregated channels.}
+  \label{fig:scaling}
+\end{figure}
+
+\subsection{Key Empirical Findings}
+
+\paragraph{1. Tight Linear Gas \& Calldata Scaling.}
+Ordinary least-squares regression across $C \in \{1,2,5,10,15\}$ yields:
+\[
+  G(C) = 42{,}852.2 + 36{,}402.1\,C \quad (R^2 = 0.999073), \qquad
+  B_{\text{calldata}}(C) = 196 + 416\,C\text{ bytes}.
+\]
+The marginal cost per additional channel settled inside a batch is $36{,}402$ gas ($416$ bytes of ABI-encoded voucher fields + 65-byte ECDSA signature). At $K=500$, the asymptotic floor as $C \to \infty$ is $36{,}402 / 500 = 72.80$ gas/call ($1{,}224\times$ compression). Notably, $C=15$ already captures \textbf{92.3\% of the theoretical asymptotic limit} while keeping single-transaction gas under $600\text{k}$ (well below Base block limits).
+
+\paragraph{2. L1 Data-Availability Fees Account for $\sim$50\% of Total Cost.}
+A critical operational insight on OP Stack L2s is that L2 execution gas alone understates real settlement cost by half. Across all five batches, Base's L1 DA fee (\texttt{l1Fee}) contributed \textbf{49.59\% to 57.75\%} of total ETH spent (e.g., at $C=15$: $3.696\,\mu\text{ETH}$ L2 execution vs. $3.636\,\mu\text{ETH}$ L1 DA, totaling $7.332\,\mu\text{ETH}$). Because cumulative channels eliminate $K-1$ intermediate signatures and ABI payloads from L1 calldata altogether, Amortia compresses \emph{both} L2 execution gas and L1 DA bytes simultaneously---bringing total all-in settlement cost down to \textbf{\$2.93 per million tool calls}.
+
+\paragraph{3. Verified Exact $\mathcal{O}(1)$ Provider Claims.}
+After settling all $33$ channels ($16{,}500$ calls), calling \texttt{claimAllRevenue()} consumed \textbf{37,478 L2 gas} ($0.530\,\mu\text{ETH}$ total L1+L2 fee, or $\$0.0016$ per payout)---identical to the single-channel \texttt{claimAllRevenue()} gas cost of $37{,}478$ gas measured in baseline verification. Post-sweep on-chain inspection verified \texttt{escrow\_solvency\_holds == true} with exact balance reconciliation.
+
+\section{Verification, Security Posture, and Honest Caveats}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Automated Contract Verification:} The \texttt{contracts/} test suite passes 15/15 Foundry unit and fuzz tests (1,000 fuzz runs per property), explicitly asserting solvency conservation across randomized ETH and ERC-20 deposit/settle/withdraw/claim sequences, signature malleability rejection, expiry enforcement, and reverting-recipient Pull-Over-Push safety.
+  \item \textbf{Static Analysis:} Slither runs continuously in GitHub Actions CI against \texttt{EscrowBatchSettlement.sol}, \texttt{MockERC8004Registry.sol}, and \texttt{StakeSlashingAdapter.sol} with zero high/medium findings.
+  \item \textbf{Mainnet Custody Caveat:} While verified live on Base Sepolia and backed by Foundry fuzzing and Slither CI, \texttt{EscrowBatchSettlement.sol} has \textbf{not yet undergone an independent third-party commercial smart-contract audit}. Production deployments holding significant user escrow on Base Mainnet should gate custody behind an external audit and multisig/timelock operational controls.
+  \item \textbf{Revocation Boundary:} Killing an agent off-chain via Amortia's spend firewall immediately halts new EIP-712 voucher signing; however, previously signed, unexpired vouchers remain valid on-chain until settlement or expiry $\tau_k$. Operators requiring strict real-time exposure bounds should pair short voucher expiries with modest escrow top-ups.
+\end{itemize}
+
+\section{Conclusion and Reproducibility}
+
+Cumulative EIP-712 payment channels paired with Pull-Over-Push multi-channel batching resolve the micro-payment bottleneck for autonomous MCP and A2A agent networks. Live Base Sepolia transactions demonstrate \textbf{1,130.4$\times$ L2 gas compression} ($78.85$ gas/call; $\$2.93$ per million calls including L1 DA) and exact \textbf{$\mathcal{O}(1)$ provider revenue withdrawal} ($37{,}478$ gas across 33 channels) without sacrificing cryptographic per-call accountability or solvency guarantees.
+
+The full Apache-2.0 smart contract, Python SDK (\texttt{pip install amortia}), Foundry fuzz suite, and Base deployment tooling are available at \href{https://github.com/amortia/amortia}{\texttt{github.com/amortia/amortia}} and documented at \href{https://amortia.cloud/docs/}{\texttt{amortia.cloud/docs}}. Companion technical notes covering Guarded-DP L2 Settlement Timing (57,600 real Base Mainnet blocks), 7-LLM Retry-Storm Containment, and USDC Depeg Solvency are forthcoming at \href{https://amortia.cloud/research.html}{\texttt{amortia.cloud/research.html}}.
+
+\end{document}

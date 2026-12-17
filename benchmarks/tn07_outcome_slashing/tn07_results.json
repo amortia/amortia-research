@@ -1,0 +1,454 @@
+{
+  "microbenchmarks": {
+    "evaluate_outcome_pass_us": 0.339,
+    "evaluate_outcome_fail_us": 0.373,
+    "eip712_sla_commitment_sign_us": 1931.4,
+    "eip712_delivery_proof_sign_us": 1829.9
+  },
+  "live_proxy_faults": {
+    "clean_baseline": {
+      "n_calls": 100,
+      "bad_deliveries": 0,
+      "per_call": {
+        "total_billed_wei": 100000,
+        "good_billed_wei": 100000,
+        "wasted_bad_billed_wei": 0,
+        "bad_zero_billed_count": 0,
+        "bad_protection_pct": 100.0,
+        "http_5xx_errors": 0,
+        "median_latency_ms": 12.156,
+        "p95_latency_ms": 12.513,
+        "audit_valid": true,
+        "audit_records": 100
+      },
+      "outcome": {
+        "total_billed_wei": 100000,
+        "good_billed_wei": 100000,
+        "wasted_bad_billed_wei": 0,
+        "bad_zero_billed_count": 0,
+        "bad_protection_pct": 100.0,
+        "http_5xx_errors": 0,
+        "median_latency_ms": 12.101,
+        "p95_latency_ms": 12.585,
+        "audit_valid": true,
+        "audit_records": 100
+      },
+      "buyer_spend_reduction_pct": 0.0,
+      "wasted_spend_eliminated_pct": 0.0
+    },
+    "http_and_deadline": {
+      "n_calls": 100,
+      "bad_deliveries": 25,
+      "per_call": {
+        "total_billed_wei": 100000,
+        "good_billed_wei": 75000,
+        "wasted_bad_billed_wei": 25000,
+        "bad_zero_billed_count": 0,
+        "bad_protection_pct": 0.0,
+        "http_5xx_errors": 10,
+        "median_latency_ms": 12.2,
+        "p95_latency_ms": 70.201,
+        "audit_valid": true,
+        "audit_records": 90
+      },
+      "outcome": {
+        "total_billed_wei": 75000,
+        "good_billed_wei": 75000,
+        "wasted_bad_billed_wei": 0,
+        "bad_zero_billed_count": 25,
+        "bad_protection_pct": 100.0,
+        "http_5xx_errors": 0,
+        "median_latency_ms": 12.661,
+        "p95_latency_ms": 69.948,
+        "audit_valid": true,
+        "audit_records": 100
+      },
+      "buyer_spend_reduction_pct": 25.0,
+      "wasted_spend_eliminated_pct": 100.0
+    },
+    "schema_hallucination": {
+      "n_calls": 100,
+      "bad_deliveries": 25,
+      "per_call": {
+        "total_billed_wei": 100000,
+        "good_billed_wei": 75000,
+        "wasted_bad_billed_wei": 25000,
+        "bad_zero_billed_count": 0,
+        "bad_protection_pct": 0.0,
+        "http_5xx_errors": 0,
+        "median_latency_ms": 12.448,
+        "p95_latency_ms": 12.84,
+        "audit_valid": true,
+        "audit_records": 100
+      },
+      "outcome": {
+        "total_billed_wei": 75000,
+        "good_billed_wei": 75000,
+        "wasted_bad_billed_wei": 0,
+        "bad_zero_billed_count": 25,
+        "bad_protection_pct": 100.0,
+        "http_5xx_errors": 0,
+        "median_latency_ms": 12.323,
+        "p95_latency_ms": 12.875,
+        "audit_valid": true,
+        "audit_records": 100
+      },
+      "buyer_spend_reduction_pct": 25.0,
+      "wasted_spend_eliminated_pct": 100.0
+    },
+    "production_mix": {
+      "n_calls": 100,
+      "bad_deliveries": 35,
+      "per_call": {
+        "total_billed_wei": 100000,
+        "good_billed_wei": 65000,
+        "wasted_bad_billed_wei": 35000,
+        "bad_zero_billed_count": 0,
+        "bad_protection_pct": 0.0,
+        "http_5xx_errors": 10,
+        "median_latency_ms": 12.387,
+        "p95_latency_ms": 69.832,
+        "audit_valid": true,
+        "audit_records": 90
+      },
+      "outcome": {
+        "total_billed_wei": 65000,
+        "good_billed_wei": 65000,
+        "wasted_bad_billed_wei": 0,
+        "bad_zero_billed_count": 35,
+        "bad_protection_pct": 100.0,
+        "http_5xx_errors": 0,
+        "median_latency_ms": 12.312,
+        "p95_latency_ms": 69.808,
+        "audit_valid": true,
+        "audit_records": 100
+      },
+      "buyer_spend_reduction_pct": 35.0,
+      "wasted_spend_eliminated_pct": 100.0
+    }
+  },
+  "foundry_gas": {
+    "solc_version": "0.8.26",
+    "fuzz_runs": 256,
+    "gas_table": {
+      "BURN_ADDRESS": {
+        "min": 325,
+        "avg": 325,
+        "median": 325,
+        "max": 325,
+        "calls": 516
+      },
+      "activeChallenges": {
+        "min": 2603,
+        "avg": 2603,
+        "median": 2603,
+        "max": 2603,
+        "calls": 1
+      },
+      "deliveryProofDigest": {
+        "min": 1720,
+        "avg": 1720,
+        "median": 1720,
+        "max": 1720,
+        "calls": 2
+      },
+      "finalizeSlash": {
+        "min": 148520,
+        "avg": 148542,
+        "median": 148544,
+        "max": 148554,
+        "calls": 259
+      },
+      "openSLAChallenge": {
+        "min": 30471,
+        "avg": 192856,
+        "median": 193477,
+        "max": 193497,
+        "calls": 261
+      },
+      "providerStake": {
+        "min": 2538,
+        "avg": 2538,
+        "median": 2538,
+        "max": 2538,
+        "calls": 517
+      },
+      "refuteChallenge": {
+        "min": 37095,
+        "avg": 44646,
+        "median": 44646,
+        "max": 52198,
+        "calls": 2
+      },
+      "slaCommitmentDigest": {
+        "min": 1700,
+        "avg": 1700,
+        "median": 1700,
+        "max": 1700,
+        "calls": 261
+      },
+      "stake": {
+        "min": 28277,
+        "avg": 28603,
+        "median": 28277,
+        "max": 45377,
+        "calls": 262
+      },
+      "unstake": {
+        "min": 28917,
+        "avg": 35994,
+        "median": 35994,
+        "max": 43071,
+        "calls": 2
+      }
+    },
+    "summary_gas": {
+      "stake_cold": 45377,
+      "open_challenge_median": 193477,
+      "refute_challenge_cold": 52198,
+      "finalize_slash_median": 148544,
+      "unstake_cold": 43071,
+      "full_slash_cycle": 342021,
+      "open_to_refute_gas_ratio": 3.71,
+      "full_slash_usd_base_l2": 0.01026,
+      "refute_usd_base_l2": 0.00157,
+      "full_slash_usd_eth_l1": 15.39
+    },
+    "amortization_curve": [
+      {
+        "dispute_rate": 1e-05,
+        "dispute_rate_pct": 0.001,
+        "optimistic_gas_per_call": 3.23,
+        "pessimistic_gas_per_call": 115000,
+        "gas_reduction_x": 35631.1,
+        "optimistic_usd_per_1m_calls_base": 0.0968,
+        "pessimistic_usd_per_1m_calls_base": 3450.0
+      },
+      {
+        "dispute_rate": 0.0001,
+        "dispute_rate_pct": 0.01,
+        "optimistic_gas_per_call": 32.28,
+        "pessimistic_gas_per_call": 115000,
+        "gas_reduction_x": 3563.1,
+        "optimistic_usd_per_1m_calls_base": 0.9683,
+        "pessimistic_usd_per_1m_calls_base": 3450.0
+      },
+      {
+        "dispute_rate": 0.0005,
+        "dispute_rate_pct": 0.05,
+        "optimistic_gas_per_call": 161.38,
+        "pessimistic_gas_per_call": 115000,
+        "gas_reduction_x": 712.6,
+        "optimistic_usd_per_1m_calls_base": 4.8413,
+        "pessimistic_usd_per_1m_calls_base": 3450.0
+      },
+      {
+        "dispute_rate": 0.001,
+        "dispute_rate_pct": 0.1,
+        "optimistic_gas_per_call": 322.75,
+        "pessimistic_gas_per_call": 115000,
+        "gas_reduction_x": 356.3,
+        "optimistic_usd_per_1m_calls_base": 9.6826,
+        "pessimistic_usd_per_1m_calls_base": 3450.0
+      },
+      {
+        "dispute_rate": 0.005,
+        "dispute_rate_pct": 0.5,
+        "optimistic_gas_per_call": 1613.76,
+        "pessimistic_gas_per_call": 115000,
+        "gas_reduction_x": 71.3,
+        "optimistic_usd_per_1m_calls_base": 48.4128,
+        "pessimistic_usd_per_1m_calls_base": 3450.0
+      },
+      {
+        "dispute_rate": 0.01,
+        "dispute_rate_pct": 1.0,
+        "optimistic_gas_per_call": 3227.52,
+        "pessimistic_gas_per_call": 115000,
+        "gas_reduction_x": 35.6,
+        "optimistic_usd_per_1m_calls_base": 96.8255,
+        "pessimistic_usd_per_1m_calls_base": 3450.0
+      },
+      {
+        "dispute_rate": 0.05,
+        "dispute_rate_pct": 5.0,
+        "optimistic_gas_per_call": 16137.59,
+        "pessimistic_gas_per_call": 115000,
+        "gas_reduction_x": 7.1,
+        "optimistic_usd_per_1m_calls_base": 484.1277,
+        "pessimistic_usd_per_1m_calls_base": 3450.0
+      },
+      {
+        "dispute_rate": 0.1,
+        "dispute_rate_pct": 10.0,
+        "optimistic_gas_per_call": 32275.18,
+        "pessimistic_gas_per_call": 115000,
+        "gas_reduction_x": 3.6,
+        "optimistic_usd_per_1m_calls_base": 968.2554,
+        "pessimistic_usd_per_1m_calls_base": 3450.0
+      }
+    ]
+  },
+  "deterrence_model": {
+    "delta_c_single_usd": 0.05,
+    "burst_calls": 100,
+    "delta_c_burst_usd": 5.0,
+    "deterrence_curves": {
+      "lambda_5pct": [
+        {
+          "p_det": 0.05,
+          "k_min_single_usd": 20.0,
+          "k_min_burst_usd": 2000.0
+        },
+        {
+          "p_det": 0.1,
+          "k_min_single_usd": 10.0,
+          "k_min_burst_usd": 1000.0
+        },
+        {
+          "p_det": 0.2,
+          "k_min_single_usd": 5.0,
+          "k_min_burst_usd": 500.0
+        },
+        {
+          "p_det": 0.35,
+          "k_min_single_usd": 2.857,
+          "k_min_burst_usd": 285.71
+        },
+        {
+          "p_det": 0.5,
+          "k_min_single_usd": 2.0,
+          "k_min_burst_usd": 200.0
+        },
+        {
+          "p_det": 0.75,
+          "k_min_single_usd": 1.333,
+          "k_min_burst_usd": 133.33
+        },
+        {
+          "p_det": 1.0,
+          "k_min_single_usd": 1.0,
+          "k_min_burst_usd": 100.0
+        }
+      ],
+      "lambda_10pct": [
+        {
+          "p_det": 0.05,
+          "k_min_single_usd": 10.0,
+          "k_min_burst_usd": 1000.0
+        },
+        {
+          "p_det": 0.1,
+          "k_min_single_usd": 5.0,
+          "k_min_burst_usd": 500.0
+        },
+        {
+          "p_det": 0.2,
+          "k_min_single_usd": 2.5,
+          "k_min_burst_usd": 250.0
+        },
+        {
+          "p_det": 0.35,
+          "k_min_single_usd": 1.429,
+          "k_min_burst_usd": 142.86
+        },
+        {
+          "p_det": 0.5,
+          "k_min_single_usd": 1.0,
+          "k_min_burst_usd": 100.0
+        },
+        {
+          "p_det": 0.75,
+          "k_min_single_usd": 0.667,
+          "k_min_burst_usd": 66.67
+        },
+        {
+          "p_det": 1.0,
+          "k_min_single_usd": 0.5,
+          "k_min_burst_usd": 50.0
+        }
+      ],
+      "lambda_20pct": [
+        {
+          "p_det": 0.05,
+          "k_min_single_usd": 5.0,
+          "k_min_burst_usd": 500.0
+        },
+        {
+          "p_det": 0.1,
+          "k_min_single_usd": 2.5,
+          "k_min_burst_usd": 250.0
+        },
+        {
+          "p_det": 0.2,
+          "k_min_single_usd": 1.25,
+          "k_min_burst_usd": 125.0
+        },
+        {
+          "p_det": 0.35,
+          "k_min_single_usd": 0.714,
+          "k_min_burst_usd": 71.43
+        },
+        {
+          "p_det": 0.5,
+          "k_min_single_usd": 0.5,
+          "k_min_burst_usd": 50.0
+        },
+        {
+          "p_det": 0.75,
+          "k_min_single_usd": 0.333,
+          "k_min_burst_usd": 33.33
+        },
+        {
+          "p_det": 1.0,
+          "k_min_single_usd": 0.25,
+          "k_min_burst_usd": 25.0
+        }
+      ],
+      "lambda_50pct": [
+        {
+          "p_det": 0.05,
+          "k_min_single_usd": 2.0,
+          "k_min_burst_usd": 200.0
+        },
+        {
+          "p_det": 0.1,
+          "k_min_single_usd": 1.0,
+          "k_min_burst_usd": 100.0
+        },
+        {
+          "p_det": 0.2,
+          "k_min_single_usd": 0.5,
+          "k_min_burst_usd": 50.0
+        },
+        {
+          "p_det": 0.35,
+          "k_min_single_usd": 0.286,
+          "k_min_burst_usd": 28.57
+        },
+        {
+          "p_det": 0.5,
+          "k_min_single_usd": 0.2,
+          "k_min_burst_usd": 20.0
+        },
+        {
+          "p_det": 0.75,
+          "k_min_single_usd": 0.133,
+          "k_min_burst_usd": 13.33
+        },
+        {
+          "p_det": 1.0,
+          "k_min_single_usd": 0.1,
+          "k_min_burst_usd": 10.0
+        }
+      ]
+    },
+    "griefing_analysis": {
+      "open_to_refute_ratio": 3.71,
+      "grief_100_challenges_base_usd": 0.58,
+      "defend_100_challenges_base_usd": 0.157,
+      "self_slash_collusion_loss_pct": 50.0,
+      "recommended_challenger_bond_usd": 0.5
+    }
+  }
+}

@@ -1,0 +1,15 @@
+[project]
+name = "amortia-research"
+version = "0.2.0"
+description = "Empirical benchmarks, mechanism-design evaluations, and LaTeX technical notes for Amortia."
+license = { text = "Apache-2.0" }
+requires-python = ">=3.12"
+dependencies = [
+    "amortia>=1.0.0",
+    "numpy>=1.26",
+    "matplotlib>=3.8",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"

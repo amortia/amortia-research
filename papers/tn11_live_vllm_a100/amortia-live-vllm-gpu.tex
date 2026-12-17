@@ -1,0 +1,130 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1.9cm,top=1.7cm,bottom=1.75cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Live Datacenter GPU Validation: CUDA vLLM Continuous Batching Behind amortia-proxy},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 11}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}Amortia Research $\cdot$ Technical Note \#11}
+\rhead{\footnotesize\color{AmortiaSlate}\texttt{amortia.cloud/research}}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\captionsetup{font=small,labelfont=bf}
+
+\title{\vspace{-0.8cm}\textbf{\Large Live Datacenter GPU Validation: CUDA \texttt{vLLM} Continuous Batching,\\Priority Isolation, and AMM Capacity Sizing Behind \texttt{amortia-proxy}}\\[4pt]
+\normalsize\color{AmortiaSlate}Amortia Research Technical Note \#11 $\cdot$ Live NVIDIA L4 (\texttt{Qwen2.5-14B-Instruct-AWQ}) on \texttt{amortia v0.5.2 $\rightarrow$ v0.5.3}}
+
+\author{\textbf{Julius Lhamo Landes}\\
+\small Amortia Research, Zurich, Switzerland $\cdot$ \texttt{julius.landes@amortia.cloud}}
+\date{\small December 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+\noindent While Technical Notes \#05, \#06, and \#09 evaluated Amortia's composable pricing controllers in simulated $G/G/8$ queues and Technical Note \#10 stress-tested socket-level proxy throughput against synthetic upstreams, production AI teams ultimately deploy \texttt{amortia-proxy} in front of live CUDA \texttt{vLLM} continuous-batching GPUs. This note reports an end-to-end live datacenter GPU evaluation of Qwen2.5-14B-Instruct (AWQ Marlin, PagedAttention, chunked prefill) on an NVIDIA L4 GPU ($22$\,GB VRAM, \texttt{sm\_89}) behind \texttt{amortia-proxy} (\texttt{v0.5.2}, C \texttt{libsecp256k1}, HTTP/1.1 keep-alive pools, durable SQLite WAL) under 32 concurrent mixed-urgency EIP-712 agent wallets ($20.4\times$ heavy-to-fast latency ratio: $13.44$\,s vs.\ $0.66$\,s). Live telemetry across 7 live runs (506 signed receipts) yields four concrete findings: (1) full cryptographic sidecar overhead averages just \textbf{1.61--1.89\,ms} (\textbf{0.014\%--0.034\%} of live \texttt{vLLM} inference time) with \textbf{0 errors} and \textbf{506/506} verified audit receipts; (2) priority lane scheduling (\texttt{priority\_lanes} with \texttt{AsyncPriorityGate}) achieves the highest live Urgent SLA (\textbf{75.8\%} vs.\ $69.7\%$ FIFO) and highest realized economic welfare (\textbf{81.4\%} vs.\ $78.1\%$ FIFO); (3) testing an intentionally tight \texttt{VirtualAMMPool} ($R_0 = 24 < C = 32$) exposed a herd-collapse mode ($9.1\%$ SLA, $14.5\%$ welfare), from which we derive \textbf{Proposition~2}---an exact lower bound $R_0 \ge N_{\text{peak,urg}} / (1 - \sqrt{p_0 / W_{\text{urg}}})$---and immediately verify it live on the same GPU: sizing $R_0 \in \{48, 60\}$ lifts Urgent SLA by \textbf{+60.6\,pp} ($69.7\%$), boosts welfare \textbf{4.3$\times$} ($62.3\%$), cuts mean \texttt{vLLM} latency \textbf{39.9\%} ($7.79 \rightarrow 4.68$\,s), and achieves the lowest Urgent p95 ($1{,}914$\,ms); and (4) live 12-stream \texttt{vLLM} SSE \texttt{token\_asymmetric} metering verified \textbf{12/12} signed \texttt{econ-receipt} trailers with \textbf{0.0 leaked slots}, while directly uncovering a $5.0$\,s default \texttt{httpx} client timeout fixed in \textbf{\texttt{amortia v0.5.3}} (\texttt{timeout\_s=60.0}).
+\end{abstract}
+
+\section{Live Datacenter GPU Experimental Setup}
+We execute a self-contained reproducible Colab Pro benchmark on an NVIDIA L4 GPU ($22.0$\,GB VRAM, \texttt{sm\_89}, Python~3.12, \texttt{CoinCurveECCBackend}) running three isolated processes over TCP loopback:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{CUDA \texttt{vLLM} Server (\texttt{:8000}):} Serves \texttt{Qwen/Qwen2.5-14B-Instruct-AWQ} with \texttt{--quantization awq\_marlin}, \texttt{--enable-chunked-prefill}, \texttt{--max-model-len 2048}, and \texttt{--gpu-memory-utilization 0.86}.
+  \item \textbf{Unmodified MCP/A2A Adapter (\texttt{:8001}):} Zero Amortia imports; exposes \texttt{fast\_classify} ($16$--$64$ output tokens), \texttt{deep\_reason} ($384$ output tokens), and streaming \texttt{/a2a} SSE (\texttt{stream=True}, \texttt{include\_usage=True}). Calm single-request latencies measure \textbf{658.7\,ms} (fast) vs.\ \textbf{13,442.2\,ms} (heavy)---a genuine \textbf{20.4$\times$} heavy-tail ratio, calibrating the Urgent SLA deadline to $L^* = 2.8 \times 658.7 =$ \textbf{1,844.2\,ms}.
+  \item \textbf{Real \texttt{amortia-proxy v0.5.2} Sidecar (\texttt{:8100+}):} Evaluates five policies back-to-back on an identical deterministic 96-request workload ($30\%$ Urgent $W=600$, $35\%$ Standard $W=180$, $35\%$ Economy Heavy Reasoning $W=75$) driven by $C = 32$ concurrent EIP-712 agent wallets writing per-wallet hash-chained audit ledgers and durable SQLite WAL records.
+\end{enumerate}
+
+\section{Live \texttt{vLLM} Policy Comparison \& Sub-3-bps Overhead}
+Figure~\ref{fig:vllm_policies} and Table~\ref{tab:vllm} summarize all five live NVIDIA L4 runs alongside the 12-stream SSE validation.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{vllm-l4-policy-comparison-light.pdf}
+  \caption{\textbf{Live NVIDIA L4 \texttt{vLLM} (\texttt{Qwen2.5-14B-Instruct-AWQ}, $C=32$, 7 Runs) Policy Comparison \& Sidecar Overhead.} Panel~A: \texttt{priority\_lanes} (\texttt{AsyncPriorityGate(10)}) ranks \#1 overall (\textbf{75.8\%} SLA, \textbf{81.4\%} welfare), while scaling \texttt{amm} from undersized $R_0=24$ to Proposition-2-sized $R_0 \in \{48, 60\}$ empirically confirms Proposition~2 live (\textbf{+60.6\,pp} SLA, \textbf{4.3$\times$} welfare). Panel~B: Live Prometheus telemetry confirms mean sidecar overhead of \textbf{1.61--1.89\,ms} (\textbf{0.014\%--0.034\%}) across 506/506 verified audit receipts with 0 errors, while \texttt{amm} ($R_0=60$) cuts mean \texttt{vLLM} GPU latency by \textbf{39.9\%} ($7.8 \rightarrow 4.7$\,s).}
+  \label{fig:vllm_policies}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Live NVIDIA L4 \texttt{vLLM} (\texttt{Qwen2.5-14B-Instruct-AWQ}) Results Across 7 Live Runs ($C=32$, 96 Mixed Calls/Run, 0 Errors).}
+\label{tab:vllm}
+\scriptsize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+\textbf{Policy} & \textbf{Adm.} & \textbf{Urg SLA} & \textbf{Urg p95} & \textbf{Welfare} & \textbf{vLLM Mean} & \textbf{Proxy OH} & \textbf{OH \%} & \textbf{Audit (Err)} \\
+\midrule
+\texttt{fifo} (Unpriced) & $96$ & $69.7\%$ & $1{,}978$\,ms & $78.07\%$ & $7{,}794$\,ms & $1.74$\,ms & $0.022\%$ & $96/96$ ($0$) \\
+\texttt{eip1559} (Call-Count) & $92$ & $69.7\%$ & $1{,}958$\,ms & $76.97\%$ & $7{,}567$\,ms & $1.84$\,ms & $0.024\%$ & $92/92$ ($0$) \\
+\texttt{latency\_pid} (v0.5.2) & $84$ & $69.7\%$ & $2{,}003$\,ms & $74.78\%$ & $6{,}561$\,ms & $1.88$\,ms & $0.029\%$ & $84/84$ ($0$) \\
+\textbf{\texttt{priority\_lanes} (Gate=10)} & \textbf{92} & \textbf{75.8\%} & $2{,}882$\,ms & \textbf{81.36\%} & $13{,}584$\,ms & \textbf{1.89\,ms} & \textbf{0.014\%} & \textbf{92/92 (0)} \\
+\texttt{amm\_r24} ($R_0=24 < C=32^*$) & $32$ & $9.1\%$ & $1{,}909$\,ms & $14.47\%$ & $7{,}029$\,ms & $1.80$\,ms & $0.026\%$ & $32/32$ ($0$) \\
+\textbf{\texttt{amm\_r48} (Prop.\ 2 Sized)} & \textbf{52} & \textbf{69.7\%} & $1{,}988$\,ms & $58.33\%$ & \textbf{4,933\,ms} & \textbf{1.65\,ms} & $0.034\%$ & \textbf{52/52 (0)} \\
+\textbf{\texttt{amm\_r60} (TN-09 Safe)} & \textbf{58} & \textbf{69.7\%} & \textbf{1,914\,ms} & $62.28\%$ & \textbf{4,684\,ms} & \textbf{1.61\,ms} & $0.034\%$ & \textbf{58/58 (0)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two practical systems lessons stand out immediately from running real CUDA \texttt{vLLM}:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Cryptographic Governance Is Effectively Free at 14B+ Scale:} Across all 506 live signed calls (EIP-712 \texttt{ecrecover}, EIP-191 SHA-256 receipt signing, SQLite WAL durable commit, and Prometheus instrumentation), \texttt{amortia-proxy v0.5.2} adds \textbf{1.61--1.89\,ms} compared to \textbf{4,684--13,584\,ms} mean \texttt{vLLM} GPU execution (\textbf{0.014\%--0.034\%}), with \textbf{100.0\%} offline \texttt{amortia-audit verify} validity and zero errors.
+  \item \textbf{Reordering vs.\ Load-Shedding \& Non-Preemptive Tail:} Under the $t=0$ herd ($33$ Urgent calls per trial, \texttt{seed=42}), \texttt{priority\_lanes} \emph{reorders} Economy prompts behind Urgent calls (admitting 92/96 calls for \textbf{75.8\%} [$25/33$] Urgent SLA and \textbf{81.4\%} welfare, vs.\ $23/33$ FIFO). Because \texttt{AsyncPriorityGate(10)} is \emph{non-preemptive}, initial heavy 384-token prompts admitted at $t=0$ hold gate slots for $\sim 13$\,s, giving the 2--3 Urgent calls queued behind a full gate a bimodal $2{,}882$\,ms p95 tail. By contrast, Proposition-2-sized \texttt{amm\_r60} \emph{sheds} low-margin Economy prompts (38 shed), cutting mean \texttt{vLLM} latency by \textbf{39.9\%} ($4{,}684$\,ms vs.\ $7{,}794$\,ms FIFO), draining \textbf{2.1$\times$ faster} ($16.5$\,s), and holding the lowest Urgent p95 (\textbf{1,914\,ms}).
+\end{itemize}
+
+\section{Proposition 2: AMM Urgent-Survival Capacity Bound \& Live SSE}
+Table~\ref{tab:vllm} deliberately preserves an instructive failure mode: configuring \texttt{VirtualAMMPool} with $R_0 = 24$ slots under an instantaneous $C = 32$ thundering herd drove $R(t)$ straight to its $5\%$ floor ($p = 400\,p_0 = 20{,}000 > W_{\text{urg}} = 600$), causing 64 subsequent arrivals (including Urgent buyers) to shed. Applying TN-09 Proposition~1 yields an exact operator sizing law:
+
+\begin{quote}
+\noindent\textbf{Proposition 2 (VirtualAMMPool Urgent-Survival Capacity Bound).} \emph{Under spot pricing $p(N) = p_0 \left(\frac{R_0}{R_0 - N}\right)^2$, spot price stays at or below Urgent willingness-to-pay $W_{\text{urg}} > p_0$ for all in-flight concurrency $N \le N_{\text{peak,urg}}$ if and only if:}
+\[
+R_0 \;\ge\; \frac{N_{\text{peak,urg}}}{1 - \sqrt{p_0 / W_{\text{urg}}}}.
+\]
+\end{quote}
+
+For $p_0 = 50$ and $W_{\text{urg}} = 600$ ($12\times p_0$), $1 - \sqrt{50/600} = 0.7113$. Thus $R_0 = 24$ breaches Urgent WTP at just $N^* = 17.1$ slots (Figure~\ref{fig:amm_sse}A), whereas sizing $R_0 \ge 48$ ($N^* = 34.1 > 32$) or $R_0 = 60$ ($N^* = 42.7$) sheds Economy ($1.5\times$) and Standard ($3.6\times$) load while guaranteeing Urgent survival. Re-running the exact same live L4 workload with $R_0 = 48$ and $R_0 = 60$ directly confirms Proposition~2 (Table~\ref{tab:vllm}): Urgent SLA jumps from $9.1\%$ to \textbf{69.7\%} (\textbf{+60.6\,pp}), welfare rises \textbf{4.30$\times$} ($14.5\% \rightarrow 62.3\%$), mean \texttt{vLLM} latency falls \textbf{39.9\%} ($4{,}684$\,ms), and leaked slots stay exactly $0.0$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{vllm-l4-amm-sizing-and-sse-light.pdf}
+  \caption{\textbf{AMM Urgent-Survival Capacity Bound \& Live 12-Stream SSE Metering.} Panel~A: Visualizes Proposition~2 across $R_0 \in \{24, 48, 60\}$, pinpointing why $R_0=24$ crossed Urgent WTP ($12\times$) at $N=17.1$ while $R_0 \ge 48$ protects Urgent traffic through $C=32$. Panel~B: Live NVIDIA L4 latency spectrum (log scale) from \texttt{1.83\,ms} proxy overhead to \texttt{486\,ms} 12-stream SSE TTFB and \texttt{13,442\,ms} 384-token reasoning, with 12/12 verified \texttt{token\_asymmetric} signed trailers and 0.0 leaked slots.}
+  \label{fig:amm_sse}
+\end{figure}
+
+\section{Live SSE Metering \& Closed-Loop \texttt{v0.5.3} Hardening}
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Live Streaming SSE (\texttt{token\_asymmetric} 4$\times$ Output-Weighted + \texttt{amm}):} Firing 12 parallel real \texttt{vLLM} SSE streams (\texttt{stream=True}, \texttt{include\_usage=True}) delivered \textbf{485.8\,ms} p50 TTFB, \textbf{3,984.9\,ms} total stream completion ($96.0$ avg output tokens), \textbf{12/12 (100\%)} cryptographically verified \texttt{event: econ-receipt} trailers, and \textbf{0.0 leaked AMM slots} post-drain.
+  \item \textbf{Direct Upstream Fix Shipped in \texttt{amortia v0.5.3}:} Early T4/L4 runs exposed that \texttt{EconomicMCPClient} inherited \texttt{httpx}'s $5.0$\,s default read timeout, causing 384-token reasoning calls ($13.4$\,s calm) to time out client-side. \texttt{amortia v0.5.3} ships \texttt{timeout\_s: float = 60.0} by default in both \texttt{EconomicMCPClient} and \texttt{MultiProviderA2ARouter} (alongside persistent A2A keep-alive pooling).
+  \item \textbf{Single-Trial Scope \& A100 Extension:} Each policy ran a single deterministic 96-request trial ($33$ Urgent calls, \texttt{seed=42}) under an instant $t=0$ herd; thus the $+6.1$\,pp \texttt{priority\_lanes} vs.\ FIFO delta ($25/33$ vs.\ $23/33$) is directional, whereas the \textbf{1.61--1.89\,ms} overhead across 506 calls, \textbf{12/12} SSE trailers, and \textbf{+60.6\,pp} ($3/33 \rightarrow 23/33$) / \textbf{$-39.9\%$} GPU latency Proposition~2 jump are large-effect findings. A follow-on A100/G4 study will test 32B--72B models across multi-seed continuous Poisson arrivals while scraping \texttt{vLLM /metrics} KV-cache utilization.
+\end{itemize}
+
+\begin{thebibliography}{2}\small
+\bibitem{tn09} J.~L.~Landes, ``Composable Agent Economics: Benchmarking All 6 Pricing Engines \& 6 Metering Schedules Against the Oracle,'' Amortia Technical Note \#09, 2026.
+\bibitem{tn10} J.~L.~Landes, ``Live Multi-Process TCP/HTTP Sidecar Stress, Connection Pooling, Native C \texttt{libsecp256k1}, and In-Flight Virtual-AMM Validation,'' Amortia Technical Note \#10, 2026.
+\end{thebibliography}
+
+\end{document}

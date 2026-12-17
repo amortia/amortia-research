@@ -1,0 +1,211 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1.9cm,top=1.7cm,bottom=1.75cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Composable Agent Economics: Benchmarking All 6 Pricing Engines and 6 Metering Schedules},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 09}
+}
+
+\captionsetup{
+  font=small,
+  labelfont={bf,color=AmortiaNavy},
+  textfont={color=AmortiaSlate}
+}
+
+\newtheorem{proposition}{Proposition}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}\textsc{Amortia Research Technical Note \#09}}
+\rhead{\footnotesize\color{AmortiaSlate}Composable Pricing \& Metering Matrix (6$\times$6)}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parskip}{4.2pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\thispagestyle{plain}
+
+{\footnotesize\bfseries\color{AmortiaBlue}AMORTIA RESEARCH \textbullet\ TECHNICAL NOTE \#09 \textbullet\ DECEMBER 2026}
+
+\vspace{4pt}
+{\LARGE\bfseries\color{AmortiaNavy} Composable Agent Economics: Benchmarking All 6 Pricing\\Engines and 6 Metering Schedules Against the Oracle}
+
+\vspace{6pt}
+{\normalsize\bfseries Julius Lhamo Landes} \quad
+{\small\color{AmortiaSlate} Amortia Research, Zurich, Switzerland \textbullet\ \href{mailto:julius.landes@amortia.cloud}{julius.landes@amortia.cloud}}
+
+{\small\color{AmortiaSlate}
+\href{https://amortia.cloud/research.html}{amortia.cloud/research} \textbullet\
+\href{https://github.com/amortia/amortia}{github.com/amortia/amortia} (Apache-2.0) \textbullet\
+Production \texttt{amortia v0.5.0} 10-Seed Matrix}
+
+\vspace{4pt}
+\begin{abstract}
+\noindent
+Amortia \texttt{v0.5.0} decouples \textbf{Pricing Engines} (6 controllers determining how unit price moves: \texttt{fixed}, \texttt{tiered}, \texttt{eip1559}, \texttt{amm}, \texttt{latency\_pid}, \texttt{priority\_lanes}) from \textbf{Metering Schedules} (6 evaluators determining what is billed: \texttt{per\_call}, \texttt{per\_tool}, \texttt{token\_asymmetric}, \texttt{cost\_plus}, \texttt{outcome}, \texttt{legacy\_output}), yielding 36 composable deployment modes. Using the production Python modules (\texttt{pricing.py} and \texttt{metering.py}) with one unified $S=8$ worker calibration across 10 independent seeds, we benchmark all 6 pricing engines plus unpriced FIFO against an omniscient Clairvoyant Oracle across four stress regimes (\emph{Homogeneous Surge}, \emph{Flash Micro-Burst}, \emph{Heavy-Tailed Reasoning}, and \emph{Saturated Multi-Class Overload}) and evaluate all 6 metering schedules under an equal-margin (+16.7\%) calibration across 10,000 heterogeneous agent calls with 12\% injected upstream faults. Our findings overturn naive assumptions: (1)~at calm-accessible list pricing, \texttt{fixed} and volume-discount \texttt{tiered} degenerate identically to unpriced FIFO under overload (\textbf{55.2\%} macro-average Oracle welfare); (2)~call-count \texttt{eip1559} improves homogeneous and multi-class surges (\textbf{62.8\%}) yet stays blind to sub-epoch flash spikes and heavy-tailed reasoning waves (\textbf{34.5\%}); (3)~\texttt{latency\_pid} doubles heavy-tailed welfare (\textbf{68.1\%}) while \texttt{priority\_lanes} delivers \textbf{94.4\%--100.0\%} Urgent SLA across all four regimes (\textbf{80.0\%} macro average); and (4)~slot-reserved \texttt{VirtualAMMPool} (\texttt{amm}) achieves the highest overall macro-average Oracle welfare (\textbf{84.5\%}, including \textbf{95.3\%} on homogeneous surges and \textbf{81.1\%} on heavy-tailed reasoning) because reserving on arrival and replenishing on completion implicitly tracks Little's-Law concurrency $N(t) = \lambda\,\mathbb{E}[S]$ with zero epoch lag. On the metering axis, \texttt{cost\_plus} eliminates provider under-recovery (\textbf{0.0\%}, $R^2=1.000$), \texttt{token\_asymmetric} achieves $R^2=0.972$ without upstream cost headers, and \texttt{outcome} drives buyer fault-waste from \textbf{8.0\%--11.6\%} down to \textbf{0.00\%} at \textbf{1.72\,$\mu$s/call}.
+\end{abstract}
+
+\section{Introduction: Why Decouple Pricing from Metering?}
+
+Early agent payment benchmarks (Technical Note~\#03) evaluated a single congestion controller (\texttt{EIP-1559}) against unpriced FIFO on uniform-cost requests, establishing the well-known $95.6\%$ vs.\ $76.3\%$ homogeneous welfare gap. Production MCP tool servers and A2A specialist fleets, however, face far richer workloads: sub-second flash bursts from agentic fan-out, 15$\times$ execution-time variance between RAG lookups and chain-of-thought reasoning, heterogeneous upstream LLM/API costs, and upstream 5xx or schema failures.
+
+Rather than creating dozens of bespoke billing modes, Amortia \texttt{v0.5.0} factors runtime economics into two orthogonal interfaces:
+\begin{enumerate}[leftmargin=18pt, itemsep=1.5pt, topsep=2pt]
+  \item \textbf{Pricing Engine (\texttt{amortia.core.pricing}):} Determines the live unit price $p_t$ (and optional priority tip) advertised in HTTP~\texttt{402} quotes and \texttt{/.well-known/agent.json}.
+  \item \textbf{Metering Schedule (\texttt{amortia.core.metering}):} Translates realized usage, tool weights, upstream cost headers, or SLA validity into billable units and final clamped settlement cost $C_{\mathrm{actual}} \le C_{\max}$.
+\end{enumerate}
+
+Technical Note~\#09 evaluates all 6 pricing engines and all 6 metering schedules side by side on a single fair, zero-retuning benchmark harness, providing an empirical selection matrix for production operators.
+
+\section{Part A: Unified 6-Engine Pricing Matrix vs.\ Clairvoyant Oracle}
+
+\subsection{Experimental Setup ($G/G/8$, Unified Calibration, 10 Seeds)}
+
+We simulate an $S=8$ worker server with a uniform physical queue cap of 60 slots across all seven policies (\texttt{fifo} plus all 6 production engines), calm-accessible base price $p_0 = 50$ (strictly below every buyer's valuation so no class is excluded during calm load), and three rational buyer classes: Urgent ($20\%$, $V \sim U[420, 680]$, $\mathrm{SLA} = 1.2\text{ s}$), Standard ($45\%$, $V \sim U[155, 275]$, $\mathrm{SLA} = 2.4\text{ s}$), and Economy ($35\%$, $V \sim U[68, 125]$, $\mathrm{SLA} = 5.0\text{ s}$). Every engine uses one fixed configuration across all four 120-second regimes (zero per-regime retuning):
+\begin{itemize}[leftmargin=16pt, itemsep=1pt, topsep=2pt]
+  \item \textbf{Homogeneous Surge:} Fast lookups ($\mathbb{E}[S]=75\text{ ms}$) surging $40 \to 160 \to 40\text{ req/s}$ ($\rho_{\mathrm{surge}} \approx 1.50$).
+  \item \textbf{Flash Micro-Burst:} Ten sub-epoch $0.75\text{ s}$ spikes at $280\text{ req/s}$ embedded in $38\text{ req/s}$ background traffic.
+  \item \textbf{Heavy-Tailed Reasoning:} $38\%$ heavy reasoning jobs ($\mathbb{E}[S] \approx 0.88\text{ s}$) at $40\text{ req/s}$---strictly below the $54\text{ req/s}$ call-count EIP-1559 target despite $\rho \approx 1.85$.
+  \item \textbf{Saturated Multi-Class Overload:} Sustained $120\text{ req/s}$ ($10\%$ heavy, $\rho \approx 2.2$) across all three classes.
+\end{itemize}
+
+Social welfare is normalized against an offline \textbf{Clairvoyant Oracle} that knows every job's exact valuation and service time and admits the maximum value-density subset fitting within $S=8$ worker-seconds per second without queueing delay ($100\%$ upper bound).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{pricing-welfare-matrix-light.pdf}
+  \caption{\textbf{Unified 6-Engine Pricing Matrix (10 seeds $\pm$ 95\% Student-$t$ CI).} Left: Clairvoyant Oracle Welfare Efficiency (\%) across all four stress regimes. Right: Urgent-class SLA Goodput ($\le 1.2\text{ s}$). Slot-reserved \texttt{VirtualAMMPool} leads macro-average welfare ($84.5\%$), while \texttt{PriorityLaneController} leads Urgent SLA across every regime ($94.4\%\text{--}100.0\%$).}
+  \label{fig:welfare}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Part A Results: Oracle Welfare Efficiency (\%) and Urgent SLA Goodput (\%) across all 4 regimes (10-seed mean $\pm$ 95\% CI). Best engine per column in \textbf{bold}.}
+\label{tab:pricing}
+\footnotesize
+\setlength{\tabcolsep}{4.8pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Pricing Engine} & \textbf{Homog.\ Surge} & \textbf{Flash Burst} & \textbf{Heavy-Tailed} & \textbf{Sat.\ Multi-Class} & \textbf{Macro Avg} \\
+\midrule
+\texttt{fifo} (unpriced)          & $71.0 \pm 0.4$ (75.2\%) & $90.1 \pm 0.7$ (87.1\%) & $34.5 \pm 0.9$ (26.5\%) & $25.3 \pm 0.7$ (22.3\%) & $55.19\%$ \\
+\texttt{fixed} ($p_0=50$)         & $71.0 \pm 0.4$ (75.2\%) & $90.1 \pm 0.7$ (87.1\%) & $34.5 \pm 0.9$ (26.5\%) & $25.3 \pm 0.7$ (22.3\%) & $55.19\%$ \\
+\texttt{tiered} (50/42/35)        & $71.0 \pm 0.4$ (75.2\%) & $90.1 \pm 0.7$ (87.1\%) & $34.5 \pm 0.9$ (26.5\%) & $25.3 \pm 0.7$ (22.3\%) & $55.19\%$ \\
+\texttt{eip1559} ($54\text{ rps}$) & $76.2 \pm 0.3$ (97.8\%) & $90.1 \pm 0.7$ (87.1\%) & $34.5 \pm 0.9$ (26.5\%) & $50.6 \pm 2.0$ (75.8\%) & $62.83\%$ \\
+\texttt{latency\_pid} (v0.5.0)    & $71.0 \pm 0.4$ (75.2\%) & $89.3 \pm 1.0$ (86.9\%) & $68.1 \pm 1.1$ (84.8\%) & $40.3 \pm 0.7$ (57.0\%) & $67.16\%$ \\
+\texttt{priority\_lanes}          & $78.4 \pm 0.2$ (\textbf{100\%}) & \textbf{98.4 $\pm$ 0.2} (\textbf{99.6\%}) & $77.4 \pm 0.7$ (\textbf{94.4\%}) & $65.7 \pm 1.2$ (\textbf{98.6\%}) & $79.96\%$ \\
+\texttt{amm} (slot-reserved)      & \textbf{95.3 $\pm$ 0.1} (\textbf{100\%}) & $92.5 \pm 0.3$ (97.7\%) & \textbf{81.1 $\pm$ 1.1} (91.9\%) & \textbf{69.2 $\pm$ 0.5} (96.4\%) & \textbf{84.52\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Key Theoretical Finding: Little's-Law Concurrency Pricing}
+
+\begin{proposition}[Little's-Law Implicit Concurrency Sensing in \texttt{VirtualAMMPool}]
+Consider a constant-product virtual AMM with invariant $V(t)\cdot R(t) = k = V_0 R_0$ where each admitted request reserves $1$ unit of capacity on arrival and replenishes $1$ unit on completion. Let $N(t)$ denote active plus queued in-flight requests. Then $R(t) = R_0 - N(t)$ and instantaneous spot price is
+\[
+  p(t) = \frac{V(t)}{R(t)} = p_0 \left(\frac{R_0}{R_0 - N(t)}\right)^2.
+\]
+By Little's Law ($\mathbb{E}[N] = \lambda\,\mathbb{E}[S]$), $p(t)$ responds \emph{instantaneously} (zero epoch lag) to both arrival spikes $\lambda$ and heavy-tailed service-time surges $\mathbb{E}[S]$ without requiring a fixed call-rate target parameter.
+\end{proposition}
+
+Figure~\ref{fig:ts} confirms Proposition~1 empirically on Seed~0: during $0.75\text{ s}$ flash spikes (Panel~A), \texttt{VirtualAMMPool} spikes inside every flash window and clears immediately on completion, whereas 1-second epoch controllers lag behind the burst. During the 70-second heavy-tailed reasoning wave (Panel~B), call-count \texttt{eip1559} remains flat at $p_0=50$ ($40 < 54\text{ req/s}$), whereas \texttt{amm} and \texttt{latency\_pid} both raise prices to hold queues near SLA targets.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{pricing-dynamics-timeseries-light.pdf}
+  \caption{\textbf{Live Quoted Price Trajectories (Seed 0, 0.25\,s bins).} Panel~A: \texttt{VirtualAMMPool} reacts instantaneously to $0.75\text{ s}$ flash micro-bursts while epoch-based controllers lag. Panel~B: During a $38\%$ heavy-tailed reasoning wave at $40\text{ req/s}$, call-count \texttt{eip1559} stays flat at base fee while \texttt{amm} and \texttt{latency\_pid} actively clear congestion.}
+  \label{fig:ts}
+\end{figure}
+
+\section{Part B: Unified 6-Mode Metering Schedule Benchmark}
+
+To isolate structural metering properties without pricing-level bias, we calibrate each non-\texttt{cost\_plus} schedule on an independent holdout seed ($2{,}000$ calls) to the \textbf{exact same $+16.7\%$ aggregate gross margin} ($1.20\times$ markup, matching \texttt{cost\_plus} with \texttt{margin=0.20}) and evaluate all 6 production \texttt{MeteringSchedule} modes across $10\text{ seeds} \times 1{,}000$ heterogeneous calls ($45\%$ \texttt{fast\_lookup}, $35\%$ \texttt{rag\_query}, $20\%$ \texttt{deep\_audit}, variable input/cached/output tokens, variable upstream API costs, and $12\%$ injected faults: $4\%$ HTTP~503, $4\%$ timeout $>1.5\text{ s}$, $4\%$ missing schema keys).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{metering-alignment-margin-light.pdf}
+  \caption{\textbf{All 6 Metering Schedules Under Equal $+16.7\%$ Aggregate Margin Calibration (10 seeds $\times$ 1,000 calls).} Left: Provider margin volatility (Std~\%), under-recovery rate (\%), and cost-alignment $R^2$. Right: Buyer spend wasted on the $12\%$ injected upstream faults and live Python CPU latency (\texttt{MeteringSchedule.meter\_call}).}
+  \label{fig:metering}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Part B Results: Production \texttt{MeteringSchedule} benchmark (equal $+16.7\%$ aggregate margin, 10 seeds $\times$ 1,000 calls).}
+\label{tab:metering}
+\footnotesize
+\setlength{\tabcolsep}{5.2pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Metering Mode} & \textbf{Cost $R^2$} & \textbf{Under-Recovery} & \textbf{Net Margin} & \textbf{Margin Std} & \textbf{Buyer Fault-Waste} & \textbf{CPU Latency} \\
+\midrule
+\texttt{per\_call}          & $0.000$ & $20.9\%$ & $16.9\%$ & $90.5\%$ & $11.43\%$ & $1.50\,\mu\text{s}$ \\
+\texttt{legacy\_output}     & $0.938$ & $27.7\%$ & $17.6\%$ & $25.5\%$ & $8.00\%$  & $1.53\,\mu\text{s}$ \\
+\texttt{per\_tool}          & $0.948$ & $15.0\%$ & $16.5\%$ & $21.2\%$ & $11.63\%$ & \textbf{1.48\,$\mu$s} \\
+\texttt{token\_asymmetric}  & $0.972$ & $15.0\%$ & $16.6\%$ & $14.3\%$ & $7.97\%$  & $1.69\,\mu\text{s}$ \\
+\texttt{cost\_plus}         & \textbf{1.000} & \textbf{0.0\%} & $16.7\%$ & \textbf{0.0\%} & $11.63\%$ & $1.88\,\mu\text{s}$ \\
+\texttt{outcome} (+tool)    & $0.948$ & $15.0\%$ & $16.5\%$ & $21.2\%$ & \textbf{0.00\%} & $1.72\,\mu\text{s}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All six schedules execute in \textbf{1.48--1.88\,$\mu$s/call} (negligible against $\sim 9\text{ ms}$ proxy round-trip and $100\text{ ms}$--$10\text{ s}$ tool calls), yet their economic risk profiles diverge dramatically:
+\begin{itemize}[leftmargin=16pt, itemsep=1pt, topsep=2pt]
+  \item \textbf{Flat \texttt{per\_call} leaks margin on heavy tools:} Even at $+16.9\%$ average margin, \texttt{per\_call} has $R^2=0.000$, $90.5\%$ margin standard deviation, and loses money on $20.9\%$ of successful calls (all \texttt{deep\_audit} invocations).
+  \item \textbf{\texttt{token\_asymmetric} ($4\times$ output, $0.25\times$ cached) is the best zero-header proxy ($R^2 = 0.972$):} Cuts margin volatility by $6.3\times$ vs.\ \texttt{per\_call} ($90.5\% \to 14.3\%$) and halves under-recovery vs.\ \texttt{legacy\_output} ($27.7\% \to 15.0\%$).
+  \item \textbf{\texttt{cost\_plus} achieves exact margin lock ($R^2 = 1.000$, $0.0\%$ under-recovery):} Ideal for LLM/API resellers exposing \texttt{X-Upstream-Cost-Usd} or model token tables.
+  \item \textbf{\texttt{outcome} eliminates buyer fault-waste ($0.00\%$ vs.\ $8.0\%\text{--}11.6\%$):} Drops buyer spend on HTTP~503, timeouts, and malformed JSON schemas to zero in $1.72\,\mu\text{s}$.
+\end{itemize}
+
+\section{Production 6$\times$6 Selection Playbook \& Upstream Engineering Takeaway}
+
+\begin{table}[h]
+\centering
+\caption{Recommended (\texttt{pricing\_mode}, \texttt{metering\_mode}) pairs by production archetype.}
+\label{tab:playbook}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Production Archetype} & \textbf{Recommended Pair} & \textbf{Empirical Rationale} \\
+\midrule
+Internal Zero-Crypto Spend Firewall & \texttt{fixed} $\times$ \texttt{per\_call} / \texttt{outcome} & Predictable budget caps; zero dynamic price complexity \\
+Heavy-Tailed GPU Reasoning MCP      & \texttt{latency\_pid} / \texttt{amm} $\times$ \texttt{token\_asym.} & Controls p95 ($+33.6\text{ pp}$ vs.\ EIP-1559); $R^2=0.972$ \\
+Flash-Burst Public Tool API         & \texttt{amm} $\times$ \texttt{per\_tool} & Zero epoch lag on sub-second spikes; $84.5\%$ macro welfare \\
+Urgent Trading / Incident A2A Fleet & \texttt{priority\_lanes} $\times$ \texttt{outcome} & $94.4\%\text{--}100\%$ Urgent SLA + $0.00\%$ buyer fault-waste \\
+Paid LLM / Data API Reseller        & \texttt{fixed} / \texttt{eip1559} $\times$ \texttt{cost\_plus} & $R^2=1.000$, $0.0\%$ under-recovery, exact target margin \\
+Enterprise Volume-Discount SaaS     & \texttt{tiered} $\times$ \texttt{per\_tool} & Per-client quota brackets; pair with \texttt{max\_concurrent} cap \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Upstream SDK Action Item (\texttt{v0.5.1}):} Proposition~1 relies on \texttt{VirtualAMMPool} reserving capacity on request \emph{entry} and calling \texttt{replenish()} on \emph{exit}. In \texttt{amortia v0.5.0}, \texttt{amortia.proxy} calls \texttt{record\_usage()} post-call; adding an in-flight reserve/replenish context manager unlocks the full $84.5\%$ macro-average Little's-Law protection in production.
+
+\textbf{Honest Limitations:} (1)~\texttt{fixed} and volume-discount \texttt{tiered} do not shed surge demand and must be paired with \texttt{AMORTIA\_MAX\_CONCURRENT} or external rate caps; (2)~\texttt{cost\_plus} assumes trusted upstream cost headers or maintained model rate tables; (3)~\texttt{outcome} validates syntactic transport/deadline/JSON-schema predicates rather than semantic LLM factual accuracy; and (4)~Part~A results are simulated $G/G/8$ single-node queues.
+
+\end{document}

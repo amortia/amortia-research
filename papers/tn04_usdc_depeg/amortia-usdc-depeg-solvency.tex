@@ -1,0 +1,226 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.0cm,top=2.0cm,bottom=2.1cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeBorder}{HTML}{E2E8F0}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Stablecoin Denomination and Two-Sided Solvency Under Currency Depeg Shocks},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 04}
+}
+
+\captionsetup{
+  font=small,
+  labelfont={bf,color=AmortiaNavy},
+  textfont={color=AmortiaSlate}
+}
+
+\newtheorem{proposition}{Proposition}
+
+\lstdefinelanguage{Solidity}{
+  keywords={pragma,solidity,contract,struct,mapping,function,external,public,internal,view,pure,returns,return,require,for,uint256,uint64,uint8,address,bytes32,bytes,calldata,memory,emit,nonReentrant,payable,if},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]"
+}
+
+\lstset{
+  language=Solidity,
+  basicstyle=\ttfamily\footnotesize\color{AmortiaNavy},
+  keywordstyle=\bfseries\color{AmortiaBlue},
+  commentstyle=\itshape\color{AmortiaSlate},
+  stringstyle=\color{AmortiaEmerald},
+  backgroundcolor=\color{CodeBg},
+  frame=single,
+  rulecolor=\color{CodeBorder},
+  frameround=tttt,
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{AmortiaSlate},
+  numbersep=8pt,
+  xleftmargin=12pt,
+  framexleftmargin=12pt,
+  showstringspaces=false,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}\textsc{Amortia Research Technical Note \#04}}
+\rhead{\footnotesize\color{AmortiaSlate}Stablecoin Denomination \& Two-Sided Depeg Solvency}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\thispagestyle{plain}
+
+{\footnotesize\bfseries\color{AmortiaBlue}AMORTIA RESEARCH \textbullet\ TECHNICAL NOTE \#04 \textbullet\ DECEMBER 2026}
+
+\vspace{4pt}
+{\LARGE\bfseries\color{AmortiaNavy} Stablecoin Denomination and Two-Sided Solvency Under Currency Depeg Shocks}
+
+\vspace{8pt}
+{\normalsize\bfseries Julius Lhamo Landes} \quad
+{\small\color{AmortiaSlate} Amortia Research, Zurich, Switzerland \textbullet\ \href{mailto:julius.landes@amortia.cloud}{julius.landes@amortia.cloud}}
+
+{\small\color{AmortiaSlate}
+\href{https://amortia.cloud/research.html}{amortia.cloud/research} \textbullet\
+\href{https://github.com/amortia/amortia}{github.com/amortia/amortia} (Apache-2.0) \textbullet\
+276,937 Live Uniswap V2 \texttt{Sync} Events
+}
+
+\vspace{10pt}
+\noindent\rule{\textwidth}{0.6pt}
+
+\begin{abstract}
+\noindent
+Many Web3 agent-payment proposals denominate tool fees and escrow channels in a volatile native protocol token. Because asynchronous payment channels hold unsettled off-chain vouchers over a batching horizon $H$, denominating settlement in a volatile asset exposes autonomous agent markets to \textbf{two-sided symmetric failure}: upside price surges exhaust USD-budgeted client agents, while downside crashes wipe out unsettled provider compute revenue before \texttt{settleBatch()} executes. We quantify both sides across \textbf{276,937 live Ethereum Mainnet Uniswap V2 \texttt{Sync} events} spanning four historical liquidity crises: \texttt{PEPE/WETH} ($+16{,}336\%$ upside surge), \texttt{APE/WETH} (Otherdeed $8{,}052\text{ gwei}$ compound shock), \texttt{WLUNA/WETH} ($-99.8\%$ collapse), and \texttt{USDC/USDT} during the March 2023 Silicon Valley Bank (SVB) depeg ($-11.7\%$ trough). Over an 18-epoch settlement horizon, volatile-token denomination suffers \textbf{+39.11~pp excess client budget exhaustion} ($-16.43\text{ pp}$ welfare loss) during \texttt{PEPE} and a \textbf{$-$98.93\% worst-batch provider haircut} during \texttt{WLUNA}. By contrast, Circle USDC bounds even an SVB-scale institutional banking depeg at a \textbf{$-$4.73\% worst-batch haircut (20.9$\times$ safer)} and preserves \textbf{94.69\% allocative efficiency} ($-0.07\text{ pp}$ vs.\ an ideal peg). We conclude with Amortia's fee-on-transfer-safe Circle USDC settlement rail in \texttt{EscrowBatchSettlement.sol}.
+\end{abstract}
+
+\noindent\rule{\textwidth}{0.6pt}
+\vspace{4pt}
+
+\section{Introduction: The Two-Sided Trap of Volatile Settlement Tokens}
+
+In Technical Notes~\#01--\#03, we established how cumulative EIP-712 payment channels, Guarded-DP stopping, and EIP-1559 dynamic pricing make high-frequency MCP and A2A agent economies viable on Base Layer-2. One architectural decision remains foundational: \emph{which unit of account should denominate client escrow and off-chain vouchers?}
+
+In decentralized AI infrastructure, it is tempting to denominate tool fees in a volatile native utility token $T$. Yet autonomous agent providers incur real GPU, cloud, and API costs in fiat USD, and enterprise clients set spending budgets in USD. When an asynchronous settlement rail buffers off-chain vouchers across a batching horizon of $H$ epochs (e.g., $H = 18$ epochs $\approx 36$ minutes), volatile denomination introduces a \textbf{two-sided risk asymmetry}:
+\begin{enumerate}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Upside surge risk hurts clients.} If token $T$ appreciates rapidly during a session, fixed token-denominated quotes translate into soaring USD call costs, prematurely exhausting client budgets and collapsing social welfare.
+  \item \textbf{Downside crash risk hurts providers.} If token $T$ falls between voucher issuance at epoch $t$ and on-chain settlement at $t + H$, the provider realizes a mark-to-market solvency haircut on already-delivered GPU inference:
+  \begin{equation}
+    \mathrm{Haircut}_{t, H} \;=\; \frac{P_{t+H} - P_t}{P_t}.
+    \label{eq:haircut}
+  \end{equation}
+\end{enumerate}
+
+Even regulated fiat-backed stablecoins are not risk-free---as demonstrated by Circle USDC's temporary depeg during the March 2023 Silicon Valley Bank (SVB) collapse. Rather than assuming stablecoins are perfectly riskless, we measure Circle USDC under its worst historical shock head-to-head against three volatile on-chain crises using real Ethereum Mainnet Uniswap V2 pool reserves.
+
+\section{Real Uniswap V2 Crisis Dataset (276,937 Sync Events)}
+
+We extracted \textbf{276,937 live Uniswap V2 \texttt{Sync} reserve events} across four canonical Ethereum Mainnet pools ($10{,}404$ raw blocks total), aggregating exact block-level spot prices and gas dynamics into 180-epoch market replay traces (10 Monte Carlo seeds per regime, 95\% Student-$t$ confidence intervals):
+
+\begin{table}[!ht]
+\centering
+\caption{Four historical Ethereum Mainnet Uniswap V2 liquidity crises extracted from live \texttt{Sync} events (276,937 events across 10,404 raw blocks) and evaluated over an $H=18$-epoch settlement horizon.}
+\label{tab:crises}
+\setlength{\tabcolsep}{3.6pt}
+\renewcommand{\arraystretch}{1.18}
+\footnotesize
+\begin{tabular}{@{}lllrrrr@{}}
+\toprule
+\textbf{Crisis Event} & \textbf{Pool} & \textbf{Block Range} & \textbf{Peak L1} & \textbf{Swing} & \textbf{Mean Cut} & \textbf{Worst 18-Ep} \\
+ & (Uniswap V2) & (Ethereum) & (gwei) & (Start $\to$ Ext.) & (Downside) & \textbf{Haircut} \\
+\midrule
+\texttt{PEPE/WETH} (Apr 2023) & \texttt{0xa43f..ec9f} & \texttt{17047545}--\texttt{17051145} & 68.8 & $+16{,}336\%$ & $-0.64\%$ & $-15.09\%$ \\
+\texttt{APE/WETH} (May 2022) & \texttt{0xb011..e67f} & \texttt{14688000}--\texttt{14690000} & 8,051.7 & $-19.7\%$ & $-3.02\%$ & $-11.11\%$ \\
+\texttt{WLUNA/WETH} (May 2022) & \texttt{0x60a3..f6f3} & \texttt{14765720}--\texttt{14768120} & 148.9 & $-99.8\%$ & $-38.33\%$ & $-98.93\%$ \\
+\textbf{\texttt{USDC/USDT} SVB} & \texttt{0x3041..6f5f} & \texttt{16801308}--\texttt{16803708} & 361.4 & $-11.7\%$ & \textbf{$-$1.44\%} & \textbf{$-$4.73\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Empirical Results: Two-Sided Failure vs.\ USDC Resilience}
+
+Figure~\ref{fig:depeg} plots the normalized crisis price trajectories (Panel~A) alongside the provider settlement haircut magnitudes across all four crises (Panel~B). Table~\ref{tab:welfare} reports the corresponding multi-agent allocative efficiency and client budget exhaustion across 10 seeds.
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=\textwidth]{usdc-depeg-solvency-light.pdf}
+  \caption{\textbf{Left (A):} Normalized real Uniswap V2 reserve trajectories across 276,937 \texttt{Sync} events. \texttt{WLUNA/WETH} collapses straight to $0.002\times$ ($-99.8\%$), while \texttt{USDC/USDT} during the SVB banking shock bottoms at $0.883$ and rapidly rebounds. \textbf{Right (B):} Provider mark-to-market loss magnitude over an $H=18$-epoch settlement window. Circle USDC caps worst-batch insolvency at \textbf{$-$4.73\%} (\textbf{20.9$\times$ safer} than \texttt{WLUNA}'s $-$98.93\%), while volatile upside shocks (\texttt{PEPE}) crush clients with $+39.11\text{ pp}$ excess budget exhaustion.}
+  \label{fig:depeg}
+\end{figure}
+
+\begin{table}[!ht]
+\centering
+\caption{Client-side allocative efficiency (\%) and budget exhaustion (\%) across 10 seeds under unbatched \texttt{static\_x402}, stablecoin-denominated EIP-1559 (\texttt{eip1559\_stable}), and crisis-asset-denominated EIP-1559 (\texttt{eip1559\_volatile}).}
+\label{tab:welfare}
+\setlength{\tabcolsep}{4.4pt}
+\renewcommand{\arraystretch}{1.18}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Crisis Event} & \multicolumn{2}{c}{\texttt{static\_x402}} & \multicolumn{2}{c}{\texttt{eip1559\_stable}} & \multicolumn{2}{c}{\texttt{eip1559\_volatile}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+ & Eff. (\%) & Exh. (\%) & Eff. (\%) & Exh. (\%) & Eff. (\%) & Exh. (\%) \\
+\midrule
+\texttt{PEPE/WETH} Surge & 87.01\% & 34.77\% & 94.75\% & 13.61\% & \textbf{78.32\%} & \textbf{52.72\%} \\
+\texttt{APE/WETH} Otherdeed & 38.53\% & 79.56\% & 94.63\% & 14.39\% & 94.58\% & 13.98\% \\
+\texttt{WLUNA/WETH} Collapse & 82.33\% & 46.91\% & 94.75\% & 13.63\% & 91.12\% & 8.78\% \\
+\textbf{\texttt{USDC/USDT} SVB Depeg} & 70.41\% & 69.10\% & 94.76\% & 13.67\% & \textbf{94.69\%} & \textbf{13.35\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Three Key Findings}
+
+\paragraph{1. Upside Volatility Destroys Client Welfare (\texttt{PEPE/WETH}).}
+Token advocates often claim appreciation benefits network participants. In an autonomous agent economy with fixed USD budgets, the opposite occurs: as \texttt{PEPE/WETH} surged $+16{,}335.8\%$, volatile-denominated client budget exhaustion spiked by \textbf{+39.11~pp} ($13.61\% \to 52.72\%$) and allocative efficiency collapsed by \textbf{$-$16.43~pp} ($94.75\% \to 78.32\%$). Even intraday pullbacks inside the pump exposed providers to $-15.09\%$ single-batch haircuts.
+
+\paragraph{2. Downside Collapse Triggers Near-Total Provider Insolvency (\texttt{WLUNA/WETH}).}
+During the May 2022 Terra/LUNA death spiral, providers holding unsettled 18-epoch vouchers suffered a \textbf{$-$38.33\% mean downside haircut} and a \textbf{$-$98.93\% worst single-batch wipeout}---effectively delivering compute for free while holding worthless vouchers. Even in the milder \texttt{APE/WETH} Otherdeed compound shock ($8{,}051.7\text{ gwei}$ peak gas), providers faced up to $-11.11\%$ batch haircuts while unbatched \texttt{static\_x402} collapsed to $38.53\%$ efficiency ($79.56\%$ exhaustion).
+
+\paragraph{3. Circle USDC Bounds Even an SVB-Scale Shock (20.9$\times$ Safer).}
+Under the worst institutional depeg in USDC's history (March 2023 SVB freeze, $-11.7\%$ instantaneous Uniswap V2 trough), bounded mean-reversion over the 18-epoch settlement window capped worst-batch provider loss at \textbf{$-$4.73\%} (mean downside $-1.44\%$, mean PnL $-1.18\%$)---\textbf{20.9$\times$ safer} than \texttt{WLUNA/WETH}. Simultaneously, client allocative efficiency remained virtually untouched at \textbf{94.69\%} (just $-0.07\text{ pp}$ below a perfectly pegged stablecoin).
+
+\section{First-Class Circle USDC Settlement Rail}
+
+Guided directly by these findings, Amortia ships native ERC-20 stablecoin channels alongside ETH in its settlement contract, targeting Circle native Base USDC (\texttt{0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913}). Listing~\ref{lst:usdc} shows \texttt{depositToken()}, which uses strict balance-delta custody accounting so fee-on-transfer or rebasing tokens can never break solvency conservation:
+
+\begin{lstlisting}[float=!ht,label={lst:usdc},caption={Balance-delta ERC-20 USDC deposit accounting in \texttt{EscrowBatchSettlement.sol} (lines 236--249). Paired with Pull-Over-Push \texttt{settleBatchToken()} and $\mathcal{O}(1)$ \texttt{claimAllTokenRevenue()}.}]
+function depositToken(address token, uint256 amount)
+    external nonReentrant returns (uint256 received)
+{
+    require(token != address(0), "zero token");
+    require(amount > 0, "zero deposit");
+
+    uint256 balBefore = IERC20Minimal(token).balanceOf(address(this));
+    _safeTransferFrom(token, msg.sender, address(this), amount);
+    uint256 balAfter = IERC20Minimal(token).balanceOf(address(this));
+    require(balAfter > balBefore, "no tokens received");
+
+    received = balAfter - balBefore;
+    tokenEscrowBalance[token][msg.sender] += received;
+    totalTokenLiabilities[token] += received;
+    emit TokenDeposited(token, msg.sender, received);
+}
+\end{lstlisting}
+
+\section{Operational Caveats and Conclusion}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Residual Depeg Tail Risk:} Stablecoins reduce settlement insolvency risk by $21\times$ relative to volatile tokens, but do not eliminate issuer or banking tail risk completely (as SVB's $-4.73\%$ worst 18-epoch haircut illustrates). High-volume providers can further tighten exposure by reducing settlement deferral horizons ($H$) or accepting multiple independent stablecoins via per-token channel keys (\texttt{TokenCumulativeVoucher}).
+  \item \textbf{Mainnet Audit Reminder:} As noted in Technical Note~\#01, \texttt{EscrowBatchSettlement.sol} passes 15/15 Foundry ETH+ERC-20 fuzz tests and Slither CI, but should undergo an independent commercial smart-contract audit prior to holding significant Base Mainnet USDC TVL.
+\end{itemize}
+
+Volatile settlement tokens fail autonomous agent economies symmetrically---exhausting clients on rallies ($+39.11\text{ pp}$) and wiping out providers on crashes ($-98.93\%$). USD-pegged stablecoin settlement (Circle USDC on Base) resolves both failure modes simultaneously while preserving $>94.6\%$ allocative efficiency even under historic market stress. The full ERC-20 channel contract, Base USDC deploy script, and SDK are open source under Apache-2.0 at \href{https://github.com/amortia/amortia}{\texttt{github.com/amortia/amortia}}.
+
+\end{document}

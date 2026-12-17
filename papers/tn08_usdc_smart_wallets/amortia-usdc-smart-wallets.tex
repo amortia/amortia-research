@@ -1,0 +1,229 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1.95cm,top=1.75cm,bottom=1.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeBorder}{HTML}{E2E8F0}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Base Mainnet USDC Multi-Tenant Settlement and Smart-Wallet Signers},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 08}
+}
+
+\captionsetup{
+  font=small,
+  labelfont={bf,color=AmortiaNavy},
+  textfont={color=AmortiaSlate}
+}
+
+\newtheorem{proposition}{Proposition}
+
+\lstdefinelanguage{SolCustom}{
+  keywords={function,internal,view,returns,if,return,bytes32,bytes4,bytes,address,bool,uint8,uint256,calldata,memory,assembly,staticcall},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]"
+}
+
+\lstset{
+  language=SolCustom,
+  basicstyle=\ttfamily\footnotesize\color{AmortiaNavy},
+  keywordstyle=\bfseries\color{AmortiaBlue},
+  commentstyle=\itshape\color{AmortiaSlate},
+  stringstyle=\color{AmortiaEmerald},
+  backgroundcolor=\color{CodeBg},
+  frame=single,
+  rulecolor=\color{CodeBorder},
+  frameround=tttt,
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{AmortiaSlate},
+  numbersep=8pt,
+  xleftmargin=12pt,
+  framexleftmargin=12pt,
+  showstringspaces=false,
+  aboveskip=5pt,
+  belowskip=5pt
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}\textsc{Amortia Research Technical Note \#08}}
+\rhead{\footnotesize\color{AmortiaSlate}Base USDC Multi-Tenant \& Smart-Wallet Signers}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parskip}{4.5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\thispagestyle{plain}
+
+{\footnotesize\bfseries\color{AmortiaBlue}AMORTIA RESEARCH \textbullet\ TECHNICAL NOTE \#08 \textbullet\ DECEMBER 2026}
+
+\vspace{4pt}
+{\LARGE\bfseries\color{AmortiaNavy} Base Mainnet USDC Multi-Tenant Settlement\\and Smart-Wallet Signers}
+
+\vspace{7pt}
+{\normalsize\bfseries Julius Lhamo Landes} \quad
+{\small\color{AmortiaSlate} Amortia Research, Zurich, Switzerland \textbullet\ \href{mailto:julius.landes@amortia.cloud}{julius.landes@amortia.cloud}}
+
+{\small\color{AmortiaSlate}
+\href{https://amortia.cloud/research.html}{amortia.cloud/research} \textbullet\
+\href{https://github.com/amortia/amortia}{github.com/amortia/amortia} (Apache-2.0) \textbullet\
+Foundry Solc 0.8.26 Multi-Tenant USDC Benchmark}
+
+\vspace{5pt}
+\begin{abstract}
+\noindent
+Enterprise AI agent fleets rarely hold bare externally owned account (EOA) private keys inside container images; production treasuries require smart-contract wallets (Coinbase CDP Smart Wallet, Safe multi-sig, or ERC-4337 session-key accounts) that authorize off-chain payment vouchers via ERC-1271 \texttt{isValidSignature} and onboard gaslessly via ERC-4337 Paymasters. Using a compiled Foundry Solc 0.8.26 benchmark suite across 56 exact EVM gas measurements, we evaluate multi-tenant Base Mainnet USDC batch settlement (\texttt{K = 1..100} tenants, cold and warm) across four signer architectures: \texttt{EOA EIP-712}, \texttt{ERC-1271 1-of-1}, \texttt{ERC-1271 Session-Key}, and \texttt{ERC-1271 2-of-3 Safe Multi-Sig}. At \texttt{K = 50} warm channels, ERC-1271 adds only \textbf{+1,611 gas/tenant (+5.0\%)} for 1-of-1 smart wallets, \textbf{+3,841 gas/tenant (+12.0\%)} for ephemeral session keys, and \textbf{+7,437 gas/tenant (+23.2\%)} for 2-of-3 multi-sigs. Amortized over 500 off-chain MCP calls per channel, the entire enterprise custody premium collapses to \textbf{\$0.10--\$0.45 per 1,000,000 calls} on Base Mainnet (\$1.92 vs.\ \$2.02--\$2.37/1M calls), while gasless ERC-4337 atomic onboarding adds only \textbf{+\$0.0011 (+0.11 cents)} one-time. Finally, we expose a critical multi-tenant \textbf{ERC-1271 Gas-Bomb DoS} vector---where a single malicious smart wallet reverts an entire naive 50-tenant batch---and prove that gas-bounded \texttt{staticcall\{gas: 50\_000\}} with graceful \texttt{VoucherSkipped} isolation preserves \textbf{100\% honest batch liveness (49/49 settled)} at a \$0.0015 bounded griefing ceiling.
+\end{abstract}
+
+\section{Introduction: Enterprise Custody vs.\ Off-Chain Channel Gas}
+
+In Technical Notes \#01 and \#04, we established that Circle USDC payment channels on Base Layer-2 amortize on-chain gas by $1{,}130\times$ while bounding stablecoin depeg risk. However, deploying \texttt{EscrowBatchSettlement v1} into enterprise Kubernetes clusters surfaces three practical wallet-architecture questions:
+\begin{enumerate}[leftmargin=18pt, itemsep=1.5pt, topsep=2pt]
+  \item \textbf{Root-Key Exposure in Agent Containers:} Bare EOA signing (\texttt{ecrecover}) forces teams to inject hot private keys into agent pods. Smart wallets (ERC-1271 / ERC-4337) isolate custody via ephemeral session keys with on-chain expiry or 2-of-3 treasury multi-sigs.
+  \item \textbf{ETH Gas Friction During Onboarding:} EOA clients require native ETH funding plus two separate transactions (\texttt{USDC.approve} + \texttt{depositToken}). ERC-4337 Paymasters enable single-signature, zero-ETH atomic onboarding via \texttt{executeBatch([approve, depositToken])}.
+  \item \textbf{Shared-Batch DoS Risk Under ERC-1271:} Unlike pure \texttt{ecrecover} (fixed 3,000 gas precompile), ERC-1271 invokes arbitrary external contract bytecode (\texttt{isValidSignature}) inside the multi-tenant settlement loop---re-introducing a gas-griefing vector unless strictly bounded.
+\end{enumerate}
+
+\section{Security Architecture: Amortized Indifference and DoS Isolation}
+
+\begin{proposition}[ERC-1271 Amortized Indifference and Multi-Tenant DoS Bound]
+Let $G_{\mathrm{EOA}}(K)$ and $G_{\mathrm{1271}}(K) = G_{\mathrm{EOA}}(K) + \Delta G_{\mathrm{1271}}$ denote the per-tenant settlement gas for a $K$-tenant USDC batch, with $N$ off-chain MCP/A2A calls metered per channel prior to settlement:
+\begin{enumerate}[leftmargin=16pt, itemsep=1pt, topsep=2pt]
+  \item \textup{\textbf{Amortized Indifference:}} The per-call smart-wallet custody premium vanishes as $\Delta G_{\mathrm{1271}} / N$. For $N \ge 500$ calls/channel on Base L2 ($0.01\text{ gwei}$, ETH $=\$3{,}000$), even a 2-of-3 multi-sig adds $< 15\text{ gas/call}$ ($< \$0.45$ per million calls).
+  \item \textup{\textbf{Bounded-Stipend Batch Liveness:}} Executing \texttt{signer.staticcall\{gas: S\}} (stipend $S = 50{,}000\text{ gas}$) inside \texttt{settleBatchTokenSafe} guarantees (a)~zero state mutation during signature verification, (b)~at most $S$ gas burned per adversarial tenant ($\$0.0015$ on Base), and (c)~100\% settlement liveness for all honest tenants via graceful \texttt{continue} on failed verification.
+\end{enumerate}
+\end{proposition}
+
+Listing~\ref{lst:1271} shows the gas-bounded, read-only \texttt{\_verifySignatureSafe} routine proposed for \texttt{EscrowBatchSettlement v2}.
+
+\begin{lstlisting}[caption={Gas-bounded \texttt{staticcall} EOA + ERC-1271 verifier immune to batch DoS (\texttt{EscrowBatchSettlementV2Bench.sol}).},label={lst:1271}]
+function _verifySignatureSafe(address signer, bytes32 digest, bytes calldata sig)
+    internal view returns (bool)
+{
+    if (signer.code.length == 0) {
+        if (sig.length != 65) return false;
+        bytes32 r; bytes32 s; uint8 v;
+        assembly {
+            r := calldataload(sig.offset)
+            s := calldataload(add(sig.offset, 32))
+            v := byte(0, calldataload(add(sig.offset, 64)))
+        }
+        if (v < 27) v += 27;
+        if ((v != 27 && v != 28) || uint256(s) > SECP256K1N_HALF) return false;
+        return ecrecover(digest, v, r, s) == signer;
+    }
+    // Bounded read-only staticcall prevents state mutation and gas-bomb batch DoS
+    (bool ok, bytes memory ret) = signer.staticcall{gas: 50_000}(
+        abi.encodeWithSelector(IERC1271.isValidSignature.selector, digest, sig)
+    );
+    return ok && ret.length >= 32 && abi.decode(ret, (bytes4)) == 0x1626ba7e;
+}
+\end{lstlisting}
+
+\section{Empirical Evaluation (Foundry Solc 0.8.26)}
+
+\subsection{Experiment 1: Multi-Tenant Batch Scaling Across Four Signers}
+
+We compile and execute \texttt{EscrowBatchSettlementV2Bench} with \texttt{solc 0.8.26} (\texttt{optimizer\_runs = 200}) against four real tenant contracts (\texttt{EOA}, \texttt{SmartWallet1of1}, \texttt{SmartWalletSessionKey}, and \texttt{SmartWallet2of3MultiSig}) across $K \in \{1, 5, 10, 25, 50, 100\}$ distinct USDC channels, accounting for intrinsic transaction gas (21,000) and exact signature calldata (65~bytes vs.\ 130~bytes). Table~\ref{tab:scaling} and Figure~\ref{fig:scaling} confirm:
+\begin{itemize}[leftmargin=18pt, itemsep=1pt, topsep=1pt]
+  \item \textbf{Multi-Tenant Batch Compression:} Scaling from $K=1$ to $K=100$ warm channels cuts per-tenant USDC gas \textbf{2.73$\times$} for EOAs ($85{,}938 \to 31{,}532\text{ gas}$) and \textbf{2.39$\times$} for 2-of-3 Safes ($93{,}295 \to 39{,}047\text{ gas}$) by amortizing fixed transaction overhead and warm provider storage slots.
+  \item \textbf{Negligible Smart-Wallet Custody Premium:} At $K=50$ warm channels, 1-of-1 CDP smart wallets add only \textbf{+1,611 gas/tenant (+5.0\%)}, session-key wallets add \textbf{+3,841 gas/tenant (+12.0\%)}, and 2-of-3 multi-sigs add \textbf{+7,437 gas/tenant (+23.2\%)}. Over 500 calls/channel, total Base Mainnet cost spans \textbf{\$1.92/1M calls (EOA)} to \textbf{\$2.37/1M calls (2-of-3 Safe)}---a custody premium of under 45 cents per million calls (and \$0.24/1M total at 5,000 calls/channel).
+\end{itemize}
+
+\begin{table}[!ht]
+\centering
+\caption{Measured multi-tenant Base USDC settlement gas per tenant (Solc 0.8.26, warm vs.\ cold $K=50$) and amortized cost at 500 calls/channel (Base L2 @ 0.01~gwei, ETH = \$3,000).}
+\label{tab:scaling}
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.12}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Signer Architecture} & \textbf{Warm $K$=1} & \textbf{Warm $K$=50} & \textbf{Warm $K$=100} & \textbf{Cold $K$=50} & \textbf{$\Delta$ vs.\ EOA} & \textbf{Base \$/1M} \\
+ & (gas/ch) & (gas/ch) & (gas/ch) & (gas/ch) & ($K$=50 warm) & (@ 500 calls/ch) \\
+\midrule
+\texttt{EOA EIP-712} (\texttt{ecrecover}) & 85,938 & 32,016 & 31,532 & 50,042 & Baseline & \$1.92 \\
+\texttt{ERC-1271 1-of-1} (CDP) & 87,477 & 33,627 & 33,200 & 51,812 & \textbf{+1,611 (+5.0\%)} & \textbf{\$2.02} \\
+\texttt{ERC-1271 Session-Key} & 89,696 & 35,857 & 35,431 & 54,469 & \textbf{+3,841 (+12.0\%)} & \textbf{\$2.15} \\
+\texttt{ERC-1271 2-of-3 Safe} & 93,295 & 39,452 & 39,047 & 58,070 & \textbf{+7,437 (+23.2\%)} & \textbf{\$2.37} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.83\textwidth]{usdc-smart-wallet-scaling-light.pdf}
+  \caption{\textbf{Left (A):} Warm per-tenant Base USDC gas scaling across $K \in \{1..100\}$ tenants for all four signer architectures (Solc 0.8.26). \textbf{Right (B):} Amortized Base Mainnet cost per 1M MCP calls across batch depth $N \in [1, 5000]$ showing all four signers converge within \$0.45/1M at $N=500$.}
+  \label{fig:scaling}
+\end{figure}
+
+\subsection{Experiment 2 \& 3: Gasless ERC-4337 Onboarding and Gas-Bomb DoS Isolation}
+
+Figure~\ref{fig:dos} and Table~\ref{tab:dos} quantify one-time onboarding ergonomics and adversarial batch security:
+\begin{itemize}[leftmargin=18pt, itemsep=1pt, topsep=1pt]
+  \item \textbf{Zero-ETH Gasless Onboarding (+0.11 Cents):} Standard EOA onboarding requires ETH gas plus two transactions (\texttt{approve} + \texttt{depositToken} = 201,688~gas, \$0.0061). An ERC-4337 smart wallet executing \texttt{executeBatch([approve, depositToken])} via a VerifyingPaymaster (including 115,000~gas EntryPoint v0.7 overhead) totals 238,051~gas (\textbf{\$0.0071})---eliminating ETH gas management for an extra \textbf{\$0.0011 one-time}. Meanwhile, provider \texttt{claimAllTokenRevenue()} sweeps 50 settled USDC tenants in a single $\mathcal{O}(1)$ transaction (\textbf{91,829~gas, \$0.0028}).
+  \item \textbf{Adversarial \texttt{GasBombSmartWallet} Isolation:} Injecting a malicious contract executing an infinite \texttt{keccak256} loop inside \texttt{isValidSignature} into a 50-tenant USDC batch causes naive unbounded ERC-1271 settlement to revert all 50 tenants (0\% liveness, 2.5M gas wasted). With \texttt{staticcall\{gas: 50\_000\}} + \texttt{VoucherSkipped}, \texttt{settleBatchTokenSafe} settles \textbf{49/49 honest tenants (100\% liveness)} and skips only the gas bomb at a bounded 50,000~gas (\$0.0015) ceiling.
+\end{itemize}
+
+\begin{table}[!ht]
+\centering
+\caption{One-time onboarding, $\mathcal{O}(1)$ provider sweep, and 50-tenant adversarial gas-bomb DoS test (Solc 0.8.26).}
+\label{tab:dos}
+\setlength{\tabcolsep}{3.6pt}
+\renewcommand{\arraystretch}{1.12}
+\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Lifecycle / Adversarial Scenario} & \textbf{Gas} & \textbf{Base USD} & \textbf{Outcome} & \textbf{UX / Security Property} \\
+\midrule
+EOA Onboarding (\texttt{approve}+\texttt{deposit}) & 201,688 & \$0.0061 & 2 txs & Requires ETH + 2 sigs \\
+\textbf{ERC-4337 Paymaster Atomic Onboard} & \textbf{238,051} & \textbf{\$0.0071} & \textbf{1 UserOp} & \textbf{Zero ETH, 1 sig (+\$0.0011)} \\
+Provider \texttt{claimAllTokenRevenue()} & \textbf{91,829} & \textbf{\$0.0028} & 50 ch. & Strict $\mathcal{O}(1)$ USDC sweep \\
+\midrule
+Naive Unbounded ERC-1271 (49+1 Bomb) & 2,500,000 & \$0.0750 & 0/49 ok & Full-batch DoS revert \\
+\textbf{Amortia V2 Safe \texttt{staticcall\{50k\}}} & \textbf{2,414,119} & \textbf{\$0.0724} & \textbf{49/49 ok} & \textbf{100\% honest liveness} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.83\textwidth]{usdc-paymaster-dos-light.pdf}
+  \caption{\textbf{Left (A):} One-time onboarding gas (EOA 2-tx vs.\ gasless ERC-4337 Paymaster atomic batch) and $\mathcal{O}(1)$ provider USDC claim. \textbf{Right (B):} Live Foundry \texttt{GasBombSmartWallet} DoS test in a 50-tenant USDC batch: naive ERC-1271 reverts all 50 tenants, while Amortia's bounded \texttt{staticcall\{gas: 50\_000\}} settles all 49 honest tenants cleanly.}
+  \label{fig:dos}
+\end{figure}
+
+\vspace{-4pt}
+\section{Conclusion and Blueprint for EscrowBatchSettlement v2}
+
+Smart-wallet custody carries virtually zero marginal economic cost on Base Mainnet USDC payment channels: amortizing ERC-1271 verification over 500 off-chain MCP calls compresses the premium of session-key isolation and 2-of-3 multi-sig governance to \$0.23--\$0.45 per million calls, while ERC-4337 Paymasters remove ETH funding friction for a tenth of a cent. By pairing \texttt{staticcall\{gas: 50\_000\}} with graceful \texttt{VoucherSkipped} fault isolation (plus ERC-6492 support for counterfactual pre-deployed wallets), \texttt{EscrowBatchSettlement v2} delivers enterprise smart-wallet ergonomics without sacrificing Pull-Over-Push liveness.
+
+\noindent{\small\color{AmortiaSlate} Reproducible Foundry suite and 56 pinned EVM gas outputs live in \texttt{tn08\_usdc\_smart\_wallets}\\(Solc 0.8.26, \href{https://github.com/amortia/amortia}{\texttt{github.com/amortia/amortia}}, Apache-2.0).}
+
+\end{document}

@@ -1,0 +1,311 @@
+{
+  "meta": {
+    "timestamp": 1797447888,
+    "python": "3.12.16",
+    "machine": "arm64",
+    "os": "macOS-27.0-arm64-arm-64bit",
+    "replicas": 3
+  },
+  "experiment_a_valkey": [
+    {
+      "backend": "valkey8",
+      "replicas": 3,
+      "concurrency": 1,
+      "total_calls": 12,
+      "ok_calls": 12,
+      "errors": 0,
+      "wall_s": 0.032,
+      "rps": 375.34,
+      "p50_ms": 2.508,
+      "p95_ms": 2.793,
+      "p99_ms": 2.879,
+      "mean_ms": 2.507
+    },
+    {
+      "backend": "valkey8",
+      "replicas": 3,
+      "concurrency": 10,
+      "total_calls": 120,
+      "ok_calls": 120,
+      "errors": 0,
+      "wall_s": 0.113,
+      "rps": 1060.44,
+      "p50_ms": 7.963,
+      "p95_ms": 13.244,
+      "p99_ms": 18.26,
+      "mean_ms": 8.698
+    },
+    {
+      "backend": "valkey8",
+      "replicas": 3,
+      "concurrency": 30,
+      "total_calls": 360,
+      "ok_calls": 360,
+      "errors": 0,
+      "wall_s": 0.511,
+      "rps": 704.09,
+      "p50_ms": 33.309,
+      "p95_ms": 91.551,
+      "p99_ms": 141.805,
+      "mean_ms": 38.223
+    },
+    {
+      "backend": "valkey8",
+      "replicas": 3,
+      "concurrency": 60,
+      "total_calls": 720,
+      "ok_calls": 720,
+      "errors": 0,
+      "wall_s": 1.366,
+      "rps": 527.0,
+      "p50_ms": 76.196,
+      "p95_ms": 255.67,
+      "p99_ms": 408.012,
+      "mean_ms": 99.014
+    },
+    {
+      "backend": "valkey8",
+      "replicas": 3,
+      "concurrency": 100,
+      "total_calls": 1200,
+      "ok_calls": 1200,
+      "errors": 0,
+      "wall_s": 2.789,
+      "rps": 430.21,
+      "p50_ms": 151.129,
+      "p95_ms": 550.565,
+      "p99_ms": 794.975,
+      "mean_ms": 200.71
+    }
+  ],
+  "experiment_a_postgres": [
+    {
+      "backend": "postgres16",
+      "replicas": 3,
+      "concurrency": 1,
+      "total_calls": 12,
+      "ok_calls": 12,
+      "errors": 0,
+      "wall_s": 0.071,
+      "rps": 168.76,
+      "p50_ms": 5.572,
+      "p95_ms": 6.719,
+      "p99_ms": 7.349,
+      "mean_ms": 5.756
+    },
+    {
+      "backend": "postgres16",
+      "replicas": 3,
+      "concurrency": 10,
+      "total_calls": 120,
+      "ok_calls": 120,
+      "errors": 0,
+      "wall_s": 0.132,
+      "rps": 911.44,
+      "p50_ms": 9.854,
+      "p95_ms": 14.742,
+      "p99_ms": 19.497,
+      "mean_ms": 10.438
+    },
+    {
+      "backend": "postgres16",
+      "replicas": 3,
+      "concurrency": 30,
+      "total_calls": 360,
+      "ok_calls": 360,
+      "errors": 0,
+      "wall_s": 0.62,
+      "rps": 580.44,
+      "p50_ms": 36.286,
+      "p95_ms": 110.519,
+      "p99_ms": 158.681,
+      "mean_ms": 46.398
+    },
+    {
+      "backend": "postgres16",
+      "replicas": 3,
+      "concurrency": 60,
+      "total_calls": 720,
+      "ok_calls": 720,
+      "errors": 0,
+      "wall_s": 1.452,
+      "rps": 496.02,
+      "p50_ms": 87.261,
+      "p95_ms": 271.777,
+      "p99_ms": 381.293,
+      "mean_ms": 108.092
+    },
+    {
+      "backend": "postgres16",
+      "replicas": 3,
+      "concurrency": 100,
+      "total_calls": 1200,
+      "ok_calls": 1200,
+      "errors": 0,
+      "wall_s": 2.329,
+      "rps": 515.13,
+      "p50_ms": 124.064,
+      "p95_ms": 445.55,
+      "p99_ms": 698.628,
+      "mean_ms": 165.408
+    }
+  ],
+  "experiment_b_valkey_race": {
+    "backend": "valkey8",
+    "replicas": 3,
+    "trials": 10,
+    "racers_per_trial": 24,
+    "exact_single_winner_trials": 10,
+    "total_200": 10,
+    "total_402": 230,
+    "total_other": 0,
+    "double_spend_violations": 0
+  },
+  "experiment_b_postgres_race": {
+    "backend": "postgres16",
+    "replicas": 3,
+    "trials": 10,
+    "racers_per_trial": 24,
+    "exact_single_winner_trials": 10,
+    "total_200": 10,
+    "total_402": 230,
+    "total_other": 0,
+    "double_spend_violations": 0
+  },
+  "experiment_c_sigkill_amm_chaos": {
+    "lease_ttl_s": 2.0,
+    "initial_capacity_r0": 20.0,
+    "killed_pod_inflight_slots": 8,
+    "expected_peak_price_wei": 2778,
+    "pod2_peak_price_wei": 2778,
+    "pod3_peak_price_wei": 2778,
+    "pod2_peak_inflight": 8.0,
+    "pod3_peak_inflight": 8.0,
+    "cross_pod_price_error_pct": 0.0,
+    "recovered_at_s": 1.566,
+    "post_reap_pod2_inflight": 0.0,
+    "post_reap_pod3_inflight": 0.0,
+    "post_reap_price_wei": 1000,
+    "trajectory": [
+      {
+        "t_since_sigkill_s": 0.009,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 0.164,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 0.321,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 0.476,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 0.63,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 0.786,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 0.941,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 1.096,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 1.253,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 1.409,
+        "in_flight_units": 8.0,
+        "unit_price_wei": 2778
+      },
+      {
+        "t_since_sigkill_s": 1.566,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 1.723,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 1.88,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 2.037,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 2.194,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 2.351,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 2.507,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 2.663,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 2.82,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      },
+      {
+        "t_since_sigkill_s": 2.979,
+        "in_flight_units": 0.0,
+        "unit_price_wei": 1000
+      }
+    ]
+  },
+  "experiment_d_minio_worm_parquet": {
+    "total_records": 600,
+    "segments_flushed": 6,
+    "worm_modes_verified": [
+      "GOVERNANCE"
+    ],
+    "all_worm_governance": true,
+    "write_wall_s": 1.52,
+    "verify_valid": true,
+    "verified_vouchers": 600,
+    "verified_receipts": 600,
+    "verify_s": 0.253,
+    "verify_rec_per_s": 2369.8,
+    "minio_parquet_total_bytes": 447046,
+    "single_parquet_bytes": 385540,
+    "equivalent_jsonl_bytes": 855274,
+    "compression_ratio_vs_jsonl": 1.91,
+    "errors": []
+  }
+}

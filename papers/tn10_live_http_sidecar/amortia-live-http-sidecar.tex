@@ -1,0 +1,153 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1.9cm,top=1.7cm,bottom=1.75cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Live Multi-Process TCP/HTTP Sidecar Stress, Connection Pooling, Native libsecp256k1, and In-Flight Virtual-AMM Validation},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 10}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}Amortia Research $\cdot$ Technical Note \#10}
+\rhead{\footnotesize\color{AmortiaSlate}\texttt{amortia.cloud/research}}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\captionsetup{font=small,labelfont=bf}
+
+\title{\vspace{-0.8cm}\textbf{\Large Live Multi-Process TCP/HTTP Sidecar Stress, Connection Pooling,\\Native C \texttt{libsecp256k1}, and In-Flight Virtual-AMM Validation}\\[4pt]
+\normalsize\color{AmortiaSlate}Amortia Research Technical Note \#10 $\cdot$ Evaluated on \texttt{amortia v0.5.1 $\rightarrow$ v0.5.2}}
+
+\author{\textbf{Julius Lhamo Landes}\\
+\small Amortia Research, Zurich, Switzerland $\cdot$ \texttt{julius.landes@amortia.cloud}}
+\date{\small December 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+\noindent Prior Amortia technical notes established Layer-2 gas compression (TN-01), causal settlement stopping (TN-02), live 7-LLM retry-storm containment (TN-03), and multi-regime pricing and metering welfare over simulated $G/G/8$ queues (TN-05, TN-06, TN-09). This technical note closes the simulation-to-production gap by stress-testing the real \texttt{amortia-proxy} sidecar over isolated OS-level multi-process TCP/HTTP sockets (\texttt{uvicorn} upstream, \texttt{uvicorn} sidecar, and 1--100 concurrent EIP-712 agent wallets). Live profiling of \texttt{amortia v0.5.1} immediately uncovered two classic async-Python bottlenecks: per-request HTTP client (\texttt{httpx}) socket and SSL-context churn, plus pure-Python \texttt{eth\_keys} ECC fallback (\texttt{NativeECCBackend}, $2.80$\,ms per \texttt{ecrecover}), capping single-worker throughput at $88.9$\,req/s ($14.75$\,ms p50). Shipping persistent HTTP/1.1 keep-alive pools and native C \texttt{libsecp256k1} (\texttt{coincurve}) in \texttt{amortia v0.5.2} cuts single-call median sidecar overhead to \textbf{0.98\,ms} ($1.37$\,ms proxy vs.\ $0.39$\,ms direct, $10.8\times$ faster), boosts single-worker sustained throughput to \textbf{1,275.1\,req/s} ($14.4\times$ peak RPS; \textbf{1,263.3\,req/s} with durable SQLite WAL), accelerates offline \texttt{amortia-audit verify} by \textbf{25.9$\times$} ($4{,}305$\,rec/s), and reproduces TN-09 Proposition~1's Little's-Law \texttt{VirtualAMMPool} curve over real sockets with \textbf{0.0000\% max relative error}, \textbf{0 leaked slots}, \textbf{0 HTTP errors}, and exact wei-level ledger reconciliation across 2,591 signed receipts.
+\end{abstract}
+
+\section{Motivation \& Three-Process Live Architecture}
+Production operators evaluating an economic and audit sidecar in front of unmodified MCP tool servers or A2A agents require real OS-socket measurements rather than in-process mocks. To eliminate event-loop sharing and GIL artifacts, TN-10 isolates three separate OS processes over \texttt{127.0.0.1} TCP loopback (Apple Silicon M-series, single \texttt{uvicorn} worker):
+\begin{enumerate}[leftmargin=1.5em,itemsep=3pt]
+  \item \textbf{Process A (Unmodified Upstream MCP/A2A):} FastAPI server exposing a $0$\,ms fast tool (isolating pure sidecar overhead), a $220$\,ms slow reasoning tool (for live concurrency overlap), and a 5-chunk Server-Sent Events (SSE) streaming endpoint.
+  \item \textbf{Process B (Real \texttt{amortia-proxy} Sidecar):} Executes full EIP-712 \texttt{ecrecover} voucher verification, monotonic cumulative channel checks, pricing/metering, EIP-191 SHA-256 receipt signing, and either in-memory or durable SQLite WAL (\texttt{PRAGMA journal\_mode=WAL; synchronous=NORMAL}) persistence.
+  \item \textbf{Process C (Multi-Wallet Driver):} Drives $C \in \{1, 5, 10, 25, 50, 100\}$ distinct \texttt{EconomicMCPClient} wallets ($400$ calls/level; $4{,}800$ live signed calls per run) with client-side receipt verification and per-wallet hash-chained JSONL audit ledgers.
+\end{enumerate}
+
+\section{Live Profiling Discovery \& Three-Way Ablation (v0.5.1 to v0.5.2)}
+Running our live TCP stress sweep against \texttt{amortia v0.5.1} exposed two real bottlenecks that single-call or in-process ASGI tests mask:
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt]
+  \item \textbf{Bottleneck 1 (Per-Request HTTP Client Churn):} Both \texttt{amortia.proxy} and \texttt{EconomicMCPClient} instantiated and closed a fresh \texttt{httpx.AsyncClient()} on every call, incurring repeated TCP handshakes and TLS context setup ($\approx 4.0$\,ms/call).
+  \item \textbf{Bottleneck 2 (Pure-Python ECC Fallback):} Without \texttt{coincurve}, \texttt{eth\_keys} defaults to pure-Python \texttt{NativeECCBackend}, spending $2.80$\,ms on proxy \texttt{ecrecover}, $1.81$\,ms on receipt signing, and $4.59$\,ms on client signing and verification.
+\end{itemize}
+
+To attribute each fix cleanly, we benchmark three configurations on the identical harness: \textbf{(A) \texttt{v0.5.1} Baseline} (unpooled + pure-Python ECC), \textbf{(B) \texttt{v0.5.2-a}} (persistent loop-bound \texttt{httpx.AsyncClient} pools + pure-Python ECC), and \textbf{(C) \texttt{v0.5.2} Full} (keep-alive pools + \texttt{coincurve} C \texttt{libsecp256k1}, matching the official \texttt{python:3.12-slim} Docker image).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{sidecar-throughput-latency-light.pdf}
+  \caption{\textbf{Live Multi-Process TCP Throughput and Median Latency (1--100 Concurrent Wallets).} Persistent HTTP/1.1 keep-alive pools alone (\texttt{v0.5.2-a}) lift peak RPS $1.82\times$ ($88.6 \rightarrow 161.1$\,req/s). Adding native C \texttt{libsecp256k1} (\texttt{coincurve}, \texttt{v0.5.2}) reaches \textbf{1,275.1\,req/s} (memory) and \textbf{1,263.3\,req/s} (SQLite WAL), sustaining $84.3\%$ of raw unmodified upstream throughput at $C=100$ with zero HTTP errors.}
+  \label{fig:throughput}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Isolated Hot-Path Primitive Latency ($N=1{,}000$, median $\mu$s): Pure-Python ECC vs.\ Native C \texttt{libsecp256k1}.}
+\label{tab:micro}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Hot-Path Primitive} & \textbf{v0.5.1 (Pure-Python ECC)} & \textbf{v0.5.2 (C \texttt{coincurve})} & \textbf{Speedup} \\
+\midrule
+Client EIP-712 Voucher Sign & $1{,}816\,\mu$s & \textbf{107\,$\mu$s} & $17.0\times$ \\
+Proxy EIP-712 \texttt{ecrecover} & $2{,}799\,\mu$s & \textbf{85\,$\mu$s} & $32.9\times$ \\
+Proxy EIP-191 Receipt Sign & $1{,}805\,\mu$s & \textbf{58\,$\mu$s} & $31.1\times$ \\
+Client Receipt Verify + SHA-256 & $2{,}769\,\mu$s & \textbf{60\,$\mu$s} & $46.2\times$ \\
+SQLite WAL Durable Upsert & $20\,\mu$s & $21\,\mu$s & $1.0\times$ \\
+\texttt{VirtualAMMPool.hold\_capacity} & $1.0\,\mu$s & $1.0\,\mu$s & $1.0\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Live Multi-Process TCP Concurrency Sweep ($C=1\text{--}100$, 4,800 Signed Calls/Run, 0 HTTP Errors, 0 Overcharges).}
+\label{tab:ablation}
+\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Configuration} & \textbf{$C=1$ p50} & \textbf{Added vs.\ Direct} & \textbf{Peak RPS} & \textbf{$C=100$ RPS (p50)} \\
+\midrule
+Direct Unmodified MCP (No Proxy) & $0.39$\,ms & --- & $3{,}455.8$ & $793.0$ ($54.6$\,ms) \\
+\texttt{v0.5.1} Baseline (Unpooled + Pure-Py ECC) & $14.75$\,ms & $+14.36$\,ms & $88.6$ & $88.6$ ($1{,}066.6$\,ms) \\
+\texttt{v0.5.2-a} +Keep-Alive (Pure-Py ECC) & $10.71$\,ms & $+10.32$\,ms & $161.1$ & $147.4$ ($332.3$\,ms) \\
+\textbf{\texttt{v0.5.2} Full (+Keep-Alive + \texttt{coincurve}, Mem)} & \textbf{1.37\,ms} & \textbf{+0.98\,ms} & \textbf{1,275.1} & \textbf{668.4 (87.0\,ms)} \\
+\textbf{\texttt{v0.5.2} Full (+Keep-Alive + \texttt{coincurve}, SQLite)} & \textbf{1.47\,ms} & \textbf{+1.08\,ms} & \textbf{1,263.3} & \textbf{635.7 (76.5\,ms)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{sidecar-crypto-attribution-light.pdf}
+  \caption{\textbf{Hot-Path Micro-Attribution \& Ablation Ladder.} Native C \texttt{libsecp256k1} (\texttt{coincurve}) accelerates cryptographic primitives $17\times\text{--}46\times$ (Panel~A), cutting total $C=1$ p50 latency $10.8\times$ ($14.75 \rightarrow 1.37$\,ms; $+0.98$\,ms added over Direct) and accelerating offline \texttt{amortia-audit verify} $25.9\times$ ($15.56 \rightarrow 0.60$\,s for 2,591 records, Panel~B).}
+  \label{fig:attribution}
+\end{figure}
+
+Figure~\ref{fig:throughput}, Figure~\ref{fig:attribution}, and Tables~\ref{tab:micro}--\ref{tab:ablation} establish three production guarantees:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Sub-Millisecond Added Overhead:} At $C=1$, \texttt{v0.5.2} adds just \textbf{0.98\,ms} median overhead ($1.37$\,ms vs.\ $0.39$\,ms direct) in memory mode and \textbf{1.08\,ms} with durable SQLite WAL ($+0.10$\,ms persistence tax). Relative to a $10{,}071$\,ms 14.8B LLM call (TN-03), proxy overhead is $<0.01\%$.
+  \item \textbf{Near-Native High-Concurrency Saturation:} At $C=100$ concurrent wallets, a single \texttt{amortia-proxy} worker sustains \textbf{668.4\,req/s} (memory) and \textbf{635.7\,req/s} (SQLite WAL)---80--84\% of the raw unmodified FastAPI upstream ceiling ($793.0$\,req/s) with \textbf{0 HTTP errors} across 4,800 calls.
+  \item \textbf{25.9$\times$ Faster Offline Compliance Audits:} Running \texttt{verify\_audit\_ledger()} over all 2,591 signed receipts across 191 concurrent wallet JSONL ledgers drops from $15.56$\,s ($167$\,rec/s) to \textbf{0.60\,s} (\textbf{4,305\,rec/s}), with \textbf{100.0\%} hash-chain integrity, \textbf{0} overcharge violations, and \textbf{0\,wei} discrepancy against SQLite \texttt{/econ/status}.
+\end{enumerate}
+
+\section{Live TCP Validation of TN-09 Prop.\ 1 \& Concurrent SSE Streams}
+To verify that \texttt{v0.5.1+}'s in-flight \texttt{VirtualAMMPool.hold\_capacity()} matches TN-09 Proposition~1 over real sockets, we configure $R_0 = 60.0$ slots ($p_0 = 10^{14}$\,wei, $220$\,ms upstream delay) and fire live concurrent bursts $N \in \{1, 5, 10, 20, 30, 40, 48\}$, sampling \texttt{GET /econ/status} and Prometheus \texttt{amortia\_proxy\_in\_flight\_units} mid-burst and post-drain.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{sidecar-amm-littles-law-live-light.pdf}
+  \caption{\textbf{Live TCP Validation of Little's-Law AMM Pricing \& Parallel SSE Streams.} Panel~A: Live \texttt{/econ/status} spot multipliers track $p(N)/p_0 = (R_0/(R_0 - N))^2$ from $1.034\times$ ($N=1$) to $25.000\times$ ($N=48$) with \textbf{0.0000\% max relative error} and \textbf{0 leaked slots}. Panel~B: Across 20 concurrent 5-chunk SSE streams, \texttt{v0.5.2} cuts added TTFB overhead $5.8\times$ ($+115.0 \rightarrow +19.9$\,ms) with 20/20 verified \texttt{econ-receipt} trailers.}
+  \label{fig:amm_sse}
+\end{figure}
+
+Figure~\ref{fig:amm_sse}A confirms that live TCP spot multipliers match $(R_0 / (R_0 - N))^2$ to machine precision across all 7 burst levels ($1.034\times, 1.190\times, 1.440\times, 2.250\times, 4.000\times, 9.000\times, 25.000\times$; \textbf{0.0000\% max error}), returning to exact $p_0$ with \textbf{0.0 leaked slots} across all 154 concurrent calls. In Figure~\ref{fig:amm_sse}B, 20 concurrent live SSE streams ($5$ chunks each) exhibit \textbf{$+19.9$\,ms} added p50 TTFB ($5.8\times$ lower than \texttt{v0.5.1}'s $+115.0$\,ms), \textbf{20/20} cryptographically verified \texttt{event: econ-receipt} trailers, and \textbf{0.0 leaked slots}.
+
+\section{Packaging Hygiene \& Honest Caveats}
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt]
+  \item \textbf{Safe Cross-Version Packaging (\texttt{v0.5.2}):} Pre-built \texttt{coincurve} wheels target Python~3.12--3.13 (including the official \texttt{python:3.12-slim} Docker image). Pinning \texttt{coincurve>=20.0.0} for \texttt{python\_version < "3.14"} in \texttt{pyproject.toml} ensures zero-compile installs across Python~3.12--3.14 while giving production containers automatic $31\text{--}46\times$ faster C \texttt{libsecp256k1}.
+  \item \textbf{Scope Limitations:} Benchmarks use single-worker \texttt{uvicorn} over local macOS TCP loopback (no WAN TLS termination). Multi-replica Kubernetes HPA deployments sharing PostgreSQL require sticky channel routing or row-level locks as documented in the Storage \& Streaming guide.
+\end{itemize}
+
+\begin{thebibliography}{2}\small
+\bibitem{tn03} J.~L.~Landes, ``Runaway LLM Retry-Storm Containment \& Sub-1\% Proxy Overhead,'' Amortia Technical Note \#03, 2026.
+\bibitem{tn09} J.~L.~Landes, ``Composable Agent Economics: Benchmarking All 6 Pricing Engines \& 6 Metering Schedules Against the Oracle,'' Amortia Technical Note \#09, 2026.
+\end{thebibliography}
+
+\end{document}

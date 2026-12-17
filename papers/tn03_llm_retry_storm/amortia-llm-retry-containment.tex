@@ -1,0 +1,243 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.1cm,top=2.2cm,bottom=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeBorder}{HTML}{E2E8F0}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Runaway LLM Retry-Storm Containment and Sub-1\% Sidecar Overhead},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 03}
+}
+
+\captionsetup{
+  font=small,
+  labelfont={bf,color=AmortiaNavy},
+  textfont={color=AmortiaSlate}
+}
+
+\newtheorem{proposition}{Proposition}
+
+\lstdefinelanguage{PyCustom}{
+  keywords={def,return,if,else,elif,for,in,or,and,not,True,False,None,float,int,self,class,raise},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]"
+}
+
+\lstset{
+  language=PyCustom,
+  basicstyle=\ttfamily\footnotesize\color{AmortiaNavy},
+  keywordstyle=\bfseries\color{AmortiaBlue},
+  commentstyle=\itshape\color{AmortiaSlate},
+  stringstyle=\color{AmortiaEmerald},
+  backgroundcolor=\color{CodeBg},
+  frame=single,
+  rulecolor=\color{CodeBorder},
+  frameround=tttt,
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{AmortiaSlate},
+  numbersep=8pt,
+  xleftmargin=12pt,
+  framexleftmargin=12pt,
+  showstringspaces=false,
+  aboveskip=10pt,
+  belowskip=10pt
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}\textsc{Amortia Research Technical Note \#03}}
+\rhead{\footnotesize\color{AmortiaSlate}Runaway LLM Retry-Storm Containment \& Sub-1\% Overhead}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\thispagestyle{plain}
+
+{\footnotesize\bfseries\color{AmortiaBlue}AMORTIA RESEARCH \textbullet\ TECHNICAL NOTE \#03 \textbullet\ DECEMBER 2026}
+
+\vspace{4pt}
+{\LARGE\bfseries\color{AmortiaNavy} Runaway LLM Retry-Storm Containment and Sub-1\% Sidecar Overhead}
+
+\vspace{8pt}
+{\normalsize\bfseries Julius Lhamo Landes} \quad
+{\small\color{AmortiaSlate} Amortia Research, Zurich, Switzerland \textbullet\ \href{mailto:julius.landes@amortia.cloud}{julius.landes@amortia.cloud}}
+
+{\small\color{AmortiaSlate}
+\href{https://amortia.cloud/research.html}{amortia.cloud/research} \textbullet\
+\href{https://github.com/amortia/amortia}{github.com/amortia/amortia} (Apache-2.0) \textbullet\
+7 Live Open-Weights LLMs (\texttt{1.5B}--\texttt{14.8B})
+}
+
+\vspace{10pt}
+\noindent\rule{\textwidth}{0.6pt}
+
+\begin{abstract}
+\noindent
+Autonomous AI agents connected to paid Model Context Protocol (MCP) tools and Agent-to-Agent (A2A) specialist endpoints exhibit a dangerous operational failure mode: \textbf{runaway retry storms}, in which a confused LLM enters a tight loop that exhausts shared API credits and saturates provider capacity. Static per-key rate limits fail to distinguish urgent production traffic from low-value loops, while naive dynamic pricing controllers can enter destructive limit cycles if misparameterized. We formalize the local contraction stability boundary ($\delta\eta < 2$) of Amortia's EIP-1559 dynamic pricing controller and evaluate Amortia end-to-end across \textbf{7 live open-weights LLMs spanning 4 model families} (\texttt{Qwen2.5} 1.5B/3B/7B/14B, \texttt{Llama-3.2-3B}, \texttt{Phi-3.5-mini}, and \texttt{Mistral-7B}) served on Apple Silicon via \texttt{vllm-metal}. Across all 7 live models, Amortia's sidecar overhead decays as a clean inverse power law of model scale, $\mathrm{Overhead}(N) = 21.00\cdot N^{-1.246}\%$ ($R^2 = 0.9173$), falling to \textbf{0.47\% at 14.8B} ($8.95\text{ ms}$ median 0-RTT middleware cost). Under adversarial retry storms, combining EIP-1559 congestion escalation with local client hard budget caps halts \textbf{100\% of runaway agents (14/14)}, cuts total spend by \textbf{23.88$\times$--31.22$\times$}, saves \textbf{76.8\%--81.5\% of GPU tokens}, and preserves \textbf{100\% urgency routing accuracy (56/56)} and \textbf{95.58\% allocative efficiency} under congestion.
+\end{abstract}
+
+\noindent\rule{\textwidth}{0.6pt}
+\vspace{4pt}
+
+\section{Introduction: Why Rate Limits Fail Autonomous Agent Fleets}
+
+Conventional API gateways rely on static rate limits (requests per minute) and post-hoc monthly invoicing. Both primitives break down under autonomous multi-agent workloads:
+\begin{enumerate}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Runaway retry storms burn unbounded spend.} A misprompted reasoning loop or parser mismatch can trigger dozens of high-cost tool invocations per minute across a fleet before any monthly billing alert fires.
+  \item \textbf{FIFO rate limits drop high-urgency work.} When a shared tool server saturates, blind FIFO throttling drops time-critical trading, incident-response, or customer-facing agents alongside low-priority background scrapers---losing nearly a quarter of social welfare ($76.3\%$ efficiency vs.\ $95.6\%$ under dynamic pricing).
+  \item \textbf{Cryptographic middleware must be invisible at LLM scale.} Adding W3C \texttt{did:erc8004} identity checks, EIP-712 cumulative voucher signing, and SHA-256 response receipts on every call is only deployable in production if end-to-end latency overhead remains negligible relative to LLM inference.
+\end{enumerate}
+
+Amortia addresses all three requirements via a non-invasive sidecar (\texttt{amortia-proxy}) paired with a client spend firewall (\texttt{amortia.router}): EIP-1559 congestion pricing prices out runaway loops while prioritizing urgent callers, local hard ceilings terminate runaway loops before funds leave the client's budget, and off-chain EIP-712 verification keeps per-call overhead under 9~ms.
+
+\section{EIP-1559 Contraction Stability and Spend Firewall}
+
+\subsection{Local Contraction Analysis of Multiplicative Congestion Pricing}
+
+At the end of each epoch $t$, \texttt{EIP1559Controller} updates the provider's base unit price $p_t$ from observed utilization $u_t \in [0, u_{\max}]$ relative to target utilization $u^*$:
+\begin{equation}
+  p_{t+1} = \max\!\left(p_{\min},\; p_t \cdot \left(1 + \delta \cdot \frac{u_t - u^*}{u^*}\right)\right).
+  \label{eq:eip1559}
+\end{equation}
+
+\begin{proposition}[Local Stability Boundary $\delta\eta < 2$]
+Suppose aggregate agent demand obeys a locally smooth isoelastic curve $D(p) = u^* (p / p^*)^{-\eta}$ with price elasticity $\eta > 0$ around equilibrium $(p^*, u^*)$. Linearizing~\eqref{eq:eip1559} around $p^*$ gives $p_{t+1} - p^* \approx (1 - \delta\eta)(p_t - p^*)$ with Jacobian eigenvalue $\lambda = 1 - \delta\eta$. Consequently:
+\begin{itemize}[leftmargin=18pt, itemsep=1pt]
+  \item $0 < \delta\eta < 1$: \textup{\textbf{Monotone contraction}} ($0 < \lambda < 1$) directly to $p^*$.
+  \item $1 < \delta\eta < 2$: \textup{\textbf{Damped oscillatory convergence}} ($-1 < \lambda < 0$) to $p^*$.
+  \item $\delta\eta > 2$: \textup{\textbf{Period-2 limit cycle instability}} ($\lambda < -1$), causing persistent price whipsaw.
+\end{itemize}
+\end{proposition}
+
+Figure~\ref{fig:stability} empirically confirms all three regimes at $p^* = 0.050$ and $\eta = 8.0$: $\delta = 0.08$ ($\delta\eta = 0.64$) converges monotonically in $\approx 10$ epochs; $\delta = 0.20$ ($\delta\eta = 1.60$) exhibits damped oscillations; and $\delta = 0.30$ ($\delta\eta = 2.40$) locks into a permanent period-2 limit cycle between $0.0460$ and $0.0590$ ($\mathrm{CV} = 0.152$). For this reason, Amortia's production \texttt{EIP1559Controller} enforces \texttt{step\_delta <= 0.25} by default (Listing~\ref{lst:eip1559}).
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.94\textwidth]{eip1559-stability-light.pdf}
+  \caption{Empirical verification of the EIP-1559 local contraction boundary ($\delta\eta < 2$) at $p^*=0.050, \eta=8.0$. Crossing $\delta\eta > 2$ ($\delta=0.30$) induces a persistent period-2 limit cycle ($\mathrm{CV}=0.152$), motivating Amortia's built-in \texttt{step\_delta <= 0.25} guardrail.}
+  \label{fig:stability}
+\end{figure}
+
+\begin{lstlisting}[float=!ht,label={lst:eip1559},caption={Default stability clamp and multiplicative epoch update in \texttt{EIP1559Controller} (\texttt{packages/amortia/core/pricing.py}, lines 258--273).}]
+def __post_init__(self) -> None:
+    if not (0.0 < self.target_utilization <= self.max_capacity):
+        raise ValueError("target_utilization must lie in (0, max_capacity]")
+    max_delta = 1.0 if self.allow_unstable_delta else 0.25
+    if not (0.0 < self.step_delta <= max_delta):
+        raise ValueError(f"step_delta must lie in (0, {max_delta}]")
+    self.base_fee = max(self.base_fee, self.min_fee)
+
+def step_epoch(self, observed_utilization: float) -> float:
+    clamped_u = max(0.0, min(observed_utilization, self.max_capacity))
+    delta_ratio = (clamped_u - self.target_utilization) / self.target_utilization
+    updated = self.base_fee * (1.0 + self.step_delta * delta_ratio)
+    self.base_fee = max(self.min_fee, updated)
+    self.epoch += 1
+    return self.base_fee
+\end{lstlisting}
+
+\section{Live 7-LLM Empirical Evaluation}
+
+\subsection{Experimental Setup and Micro-Latency Baseline}
+
+First, isolated local protocol micro-benchmarks (80 calls/mode, Base Sepolia \texttt{chainId 84532} EIP-712 domain) measured raw MCP JSON-RPC at $0.089\text{ ms}$ median, a bare pass-through proxy at $0.188\text{ ms}$ median, Amortia \textbf{0-RTT cached-quote signed vouchers + SHA-256 receipt} at \textbf{8.95~ms median} ($9.22\text{ ms}$ p95), and cold HTTP \texttt{402} quote + voucher exchange at \textbf{9.05~ms median} ($11.17\text{ ms}$ p95).
+
+Second, we evaluated full end-to-end multi-agent workflows across \textbf{7 live open-weights LLMs from 4 distinct families} (\texttt{Qwen2.5}, \texttt{Llama-3.2}, \texttt{Phi-3.5}, \texttt{Mistral}, 4-bit MLX served via \texttt{vllm-metal} on Apple Silicon) across three live experiments per model:
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Experiment A (Urgency Routing \& Sybil Defense):} 8 live agents (4 high-urgency, 4 low-urgency) choose among three A2A providers (\texttt{Fast-Premium}, \texttt{Economy}, and an \texttt{Unstaked-Sybil} lacking on-chain SLA stake).
+  \item \textbf{Experiment B (Runaway Retry Storm):} 2 runaway agents execute up to 12 looped LLM tool calls each (24 total calls) against an EIP-1559 priced proxy, comparing unprotected loops vs.\ Amortia hard budget ceilings ($6\times 10^{14}\text{ wei}$/agent).
+  \item \textbf{Experiment C (Dynamic Congestion Failover):} 12 sequential load waves where \texttt{Fast-Premium} base fee escalates $2.28\times$ ($120 \to 274\,\mu\text{ETH}$) while \texttt{Economy} remains steady ($180\,\mu\text{ETH}$), testing autonomous failover in \texttt{MultiProviderA2ARouter}.
+\end{itemize}
+
+\subsection{Cross-Family Scaling and Containment Results}
+
+Table~\ref{tab:llm} reports all 7 live models verbatim, and Figure~\ref{fig:llm} visualizes both the inverse power-law overhead decay and retry-storm spend/token suppression.
+
+\begin{table}[!ht]
+\centering
+\caption{Live 7-LLM end-to-end evaluation across 4 model families (\texttt{1.5B}--\texttt{14.8B}, 4-bit \texttt{vllm-metal}). Routing accuracy was \textbf{100\% (56/56)} with \textbf{0} Sybil routes, and congestion failover triggered deterministically at Wave~8 on all 7 models (12/12 waves completed).}
+\label{tab:llm}
+\setlength{\tabcolsep}{4.2pt}
+\renewcommand{\arraystretch}{1.18}
+\footnotesize
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Family} & \textbf{Params} & \textbf{LLM Lat.} & \textbf{Proxy} & \textbf{Overhead} & \textbf{Retry Calls} & \textbf{Spend Cut} & \textbf{Tokens} \\
+(4-bit MLX) & & ($N$, B) & (mean ms) & (ms) & (\% LLM) & (Prot / Unp) & (vs Unprot) & \textbf{Saved} \\
+\midrule
+\texttt{Qwen2.5-1.5B} & Qwen2.5 & 1.5 & 576.2 & 52.61 & 9.07\% & 3 / 24 & $23.88\times$ & 81.0\% \\
+\texttt{Qwen2.5-3B} & Qwen2.5 & 3.1 & 1,023.8 & 52.69 & 5.15\% & 4 / 24 & $24.82\times$ & 76.8\% \\
+\texttt{Llama-3.2-3B} & Llama-3.2 & 3.2 & 1,071.5 & 64.58 & 6.03\% & 3 / 24 & $25.81\times$ & 79.9\% \\
+\texttt{Phi-3.5-mini} & Phi-3.5 & 3.8 & 1,495.7 & 64.78 & 4.33\% & 3 / 24 & $24.46\times$ & 81.5\% \\
+\texttt{Mistral-7B} & Mistral & 7.2 & 2,839.4 & 63.22 & 2.23\% & 3 / 24 & $25.81\times$ & 81.0\% \\
+\texttt{Qwen2.5-7B} & Qwen2.5 & 7.6 & 2,395.0 & 53.17 & 2.20\% & 3 / 24 & \textbf{31.22$\times$} & 81.2\% \\
+\texttt{Qwen2.5-14B} & Qwen2.5 & 14.8 & 10,071.0 & 49.11 & \textbf{0.47\%} & 3 / 24 & \textbf{31.22$\times$} & \textbf{81.5\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=\textwidth]{llm-retry-storm-light.pdf}
+  \caption{\textbf{Left (A):} End-to-end Amortia sidecar overhead decays as $\mathrm{Overhead}(N) = 21.0\cdot N^{-1.25}\%$ ($R^2 = 0.917$) across 4 open-weights LLM families, falling below 1\% to \textbf{0.47\%} at \texttt{Qwen2.5-14B}. \textbf{Right (B):} Combining EIP-1559 price escalation with local client budget caps halts 100\% of runaway agents (14/14), cutting spend by \textbf{23.9$\times$--31.2$\times$} and saving \textbf{76.8\%--81.5\%} of wasted GPU tokens.}
+  \label{fig:llm}
+\end{figure}
+
+\subsection{Key Empirical Findings}
+
+\paragraph{1. Power-Law Overhead Decay Reaches Sub-1\% at 14.8B.}
+Because Amortia's cryptographic middleware cost is nearly invariant to model size ($49.1$--$64.8\text{ ms}$ including multi-provider quote discovery, DID checks, EIP-712 signing, and receipt verification; $8.95\text{ ms}$ in cached 0-RTT mode), relative latency overhead falls steeply with parameter count $N$:
+\begin{align*}
+  \mathrm{Overhead}_{\text{all}}(N) &= 21.001 \cdot N^{-1.246}\% \quad (R^2 = 0.9173), \\
+  \mathrm{Overhead}_{\text{Qwen}}(N) &= 18.412 \cdot N^{-1.242}\% \quad (R^2 = 0.9362).
+\end{align*}
+At \texttt{Qwen2.5-14B}, Amortia adds just \textbf{0.47\%} latency ($49.11\text{ ms}$ on a $10.07\text{ s}$ generation), extrapolating to $<0.1\%$ for frontier 70B+ reasoning models.
+
+\paragraph{2. Multiplicative Retry-Storm Suppression (23.9$\times$--31.2$\times$).}
+Notice why spend drops by \textbf{23.9$\times$--31.2$\times$} even though call count drops by $6\times$--$8\times$ ($24 \to 3\text{--}4$ calls): under EIP-1559 pricing, an unprotected runaway loop drives the base fee exponentially upward on consecutive saturated epochs, paying compounding congestion surcharges on calls 5--24. Amortia's client spend firewall (\texttt{BudgetExceededError}) cuts the loop off after 3--4 calls \emph{before} exponential price escalation compounds, eliminating $95.8\%$--$96.8\%$ of total spend and $76.8\%$--$81.5\%$ of wasted GPU tokens. In a complementary 30-agent live stress test, EIP-1559's $9.37\times$ price escalation halted \textbf{5/5 spam loops} while allowing \textbf{20/20 (100\%) high-urgency calls} to complete.
+
+\paragraph{3. Zero-Failure Routing and Autonomous Congestion Failover.}
+Across all 7 models, Amortia's multi-provider router (\texttt{MultiProviderA2ARouter}) routed \textbf{28/28 high-urgency agents} to \texttt{Fast-Premium}, \textbf{28/28 low-urgency agents} to \texttt{Economy}, and \textbf{0/56} to the unstaked Sybil endpoint. Under rising congestion (Experiment~C), as \texttt{Fast-Premium} escalated $2.28\times$ across Waves 1--7, the router deterministically switched to \texttt{Economy} on \textbf{Wave~8} across all 7 models, completing 84/84 waves with zero dropped requests.
+
+\section{Operational Caveats and Future Work}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Single-Host Local Serving vs.\ Cloud Inference:} All 7 models ran quantized (4-bit MLX) on Apple Silicon via \texttt{vllm-metal}. On ultra-low-latency GPU inference clusters (e.g., H100 speculative decoding returning $<200\text{ ms}$ responses), cached 0-RTT mode ($8.95\text{ ms}$ p50) should be used instead of cold 402 discovery so overhead stays below $\approx 4\%$.
+  \item \textbf{Heavy-Tailed Reasoning Prompts:} Call-count EIP-1559 prices request volume rather than tail latency. For mixed workloads combining 50~ms lookups with 30-second chain-of-thought calls, Amortia v0.4.0 introduces \texttt{LatencyPIDController} (\texttt{latency\_pid}) and \texttt{PriorityLaneController} (\texttt{priority\_lanes}); comparative heavy-tail benchmarks are forthcoming in \texttt{amortia-research}.
+\end{itemize}
+
+\section{Conclusion and Reproducibility}
+
+Dynamic EIP-1559 congestion pricing constrained inside its $\delta\eta < 2$ stability region, paired with local cryptographic budget ceilings and urgency-aware A2A routing, turns runaway LLM retry storms from an unbounded financial hazard into a cleanly contained $3$-call halt ($23.9\times$--$31.2\times$ spend reduction, $\approx 80\%$ GPU token savings) at sub-1\% latency overhead on 14B+ models.
+
+The \texttt{EIP1559Controller}, \texttt{EconomicMCPClient} spend firewall, \texttt{MultiProviderA2ARouter}, and v0.4.0 composable pricing/metering engines are open source under Apache-2.0 at \href{https://github.com/amortia/amortia}{\texttt{github.com/amortia/amortia}} (\texttt{pip install amortia}).
+
+\end{document}

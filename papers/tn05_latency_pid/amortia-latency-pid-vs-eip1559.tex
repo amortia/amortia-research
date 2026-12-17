@@ -1,0 +1,268 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.0cm,top=2.0cm,bottom=2.1cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+
+\definecolor{AmortiaBlue}{HTML}{0052FF}
+\definecolor{AmortiaNavy}{HTML}{0F172A}
+\definecolor{AmortiaSlate}{HTML}{475569}
+\definecolor{AmortiaEmerald}{HTML}{059669}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeBorder}{HTML}{E2E8F0}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=AmortiaBlue,
+  urlcolor=AmortiaBlue,
+  citecolor=AmortiaBlue,
+  pdftitle={Tail-Latency PID vs. Call-Count EIP-1559 on Heavy-Tailed Reasoning Workloads},
+  pdfauthor={Julius Lhamo Landes},
+  pdfsubject={Amortia Research Technical Note 05}
+}
+
+\captionsetup{
+  font=small,
+  labelfont={bf,color=AmortiaNavy},
+  textfont={color=AmortiaSlate}
+}
+
+\newtheorem{proposition}{Proposition}
+
+\lstdefinelanguage{PyCustom}{
+  keywords={def,return,if,else,elif,for,in,or,and,not,True,False,None,float,int,self},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]"
+}
+
+\lstset{
+  language=PyCustom,
+  basicstyle=\ttfamily\footnotesize\color{AmortiaNavy},
+  keywordstyle=\bfseries\color{AmortiaBlue},
+  commentstyle=\itshape\color{AmortiaSlate},
+  stringstyle=\color{AmortiaEmerald},
+  backgroundcolor=\color{CodeBg},
+  frame=single,
+  rulecolor=\color{CodeBorder},
+  frameround=tttt,
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{AmortiaSlate},
+  numbersep=8pt,
+  xleftmargin=12pt,
+  framexleftmargin=12pt,
+  showstringspaces=false,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{AmortiaSlate}\textsc{Amortia Research Technical Note \#05}}
+\rhead{\footnotesize\color{AmortiaSlate}Tail-Latency PID vs.\ Call-Count EIP-1559}
+\cfoot{\footnotesize\color{AmortiaSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\thispagestyle{plain}
+
+{\footnotesize\bfseries\color{AmortiaBlue}AMORTIA RESEARCH \textbullet\ TECHNICAL NOTE \#05 \textbullet\ DECEMBER 2026}
+
+\vspace{4pt}
+{\LARGE\bfseries\color{AmortiaNavy} Tail-Latency PID vs.\ Call-Count EIP-1559 on\\Heavy-Tailed Reasoning Workloads}
+
+\vspace{8pt}
+{\normalsize\bfseries Julius Lhamo Landes} \quad
+{\small\color{AmortiaSlate} Amortia Research, Zurich, Switzerland \textbullet\ \href{mailto:julius.landes@amortia.cloud}{julius.landes@amortia.cloud}}
+
+{\small\color{AmortiaSlate}
+\href{https://amortia.cloud/research.html}{amortia.cloud/research} \textbullet\
+\href{https://github.com/amortia/amortia}{github.com/amortia/amortia} (Apache-2.0) \textbullet\
+Amortia v0.4.0+ Control-Loop Benchmark (10 Seeds)
+}
+
+\vspace{10pt}
+\noindent\rule{\textwidth}{0.6pt}
+
+\begin{abstract}
+\noindent
+Call-count congestion controllers such as EIP-1559 assume each API request consumes roughly uniform server capacity. Modern Model Context Protocol (MCP) and Agent-to-Agent (A2A) endpoints violate this assumption starkly: a single long-chain reasoning or RAG synthesis call consumes $10\times$--$30\times$ more GPU worker-time than a short lookup. Using a unified $G/G/8$ GPU worker-pool simulator (10 seeds, $\pm 95\%$ Student-$t$ CI) where static FIFO caps and call-count EIP-1559 are both fairly calibrated to a realistic mixed baseline ($42\text{ req/s}$ target, zero per-regime retuning), we benchmark Amortia's \texttt{LatencyPIDController} against \texttt{EIP1559Controller}, \texttt{FIFO Cap}, and flat pricing across three bursty workloads: Homogeneous Burst, Heavy-Tailed Mix, and a Reasoning Wave ($8\% \to 44\%$ heavy mix). On Heavy-Tailed Mix ($30\%$ heavy, $52 \pm 14\text{ req/s}$), flat pricing collapses ($1.3\%$ urgent SLA goodput), soft EIP-1559 admits transient bursts above target ($8.7\%$ urgent goodput, $6.05\text{ s}$ p95), and hard FIFO caps throttle blindly ($54.3\%$ urgent goodput, $1.88\text{ s}$ p95). Stress-testing naive multiplicative latency PID further exposes two control-theoretic failure modes: (1)~a \textbf{zero-traffic freeze} under per-call updates ($0$ post-wave completions), and (2)~a \textbf{multiplicative double-integrator instability} when an outer integral gain $K_i > 0$ is stacked atop $p_{t+1} = p_t(1+u_t)$. Eliminating both via fixed-cadence epoch sampling, idle decay, and velocity-form log-price PI ($K_i = 0, K_p, K_d > 0$ with $25\%$ SLA headroom) delivers \textbf{88.9\%--90.4\% urgent SLA goodput} across all three regimes, \textbf{0.70~s} overall p95 on the Reasoning Wave ($21.6\times$ lower than EIP-1559), and the \textbf{highest SLA welfare efficiency in every single regime (70.0\%--86.5\%)}.
+\end{abstract}
+
+\noindent\rule{\textwidth}{0.6pt}
+\vspace{4pt}
+
+\section{Introduction: Why Fixed Call-Count Targets Fail Heterogeneous Agents}
+
+In Technical Note~\#03, we showed that call-count EIP-1559 pricing achieves $95.6\%$ allocative efficiency when requests have homogeneous service cost. However, production AI agent endpoints rarely serve uniform jobs: a single MCP server or A2A specialist often handles both $50\text{ ms}$ vector/SQL lookups and $500\text{ ms}$--$5\text{ s}$ multi-step reasoning prompts on the same finite GPU worker pool ($S$ concurrent slots).
+
+By Little's Law, GPU queue utilization depends on the product of arrival rate $\lambda$ and \emph{mean service time} $\mathbb{E}[D]$:
+\begin{equation}
+  \rho \;=\; \frac{\lambda \cdot \mathbb{E}[D]}{S}.
+  \label{eq:rho}
+\end{equation}
+Any fixed call-count threshold $u^*$ (whether a hard FIFO rate cap or a soft EIP-1559 target) faces an impossible two-sided dilemma on heterogeneous traffic:
+\begin{itemize}[leftmargin=18pt, itemsep=1pt]
+  \item \textbf{Under-utilization on fast workloads:} Calibrating $u^* = 42\text{ req/s}$ for a mixed baseline forces EIP-1559 and FIFO to unnecessarily throttle fast short-lookup bursts even when the 8-worker GPU pool can safely serve $>90\text{ lookups/s}$.
+  \item \textbf{Saturation on heavy reasoning mixes:} Whenever the heavy reasoning share climbs to $30\%$--$44\%$, true GPU capacity drops to $31$--$42\text{ req/s}$. Soft EIP-1559 admits transient burst peaks above $u^*$ while price ramps up, flooding the queue; during a $44\%$ heavy wave, even $42\text{ req/s}$ exceeds capacity ($\rho = 1.33$), saturating both FIFO and EIP-1559 to the $15\text{ s}$ timeout.
+\end{itemize}
+
+\section{Control-Theoretic Design: Two Traps in Multiplicative Latency PID}
+
+Tail-latency pricing closes the feedback loop directly on observed sliding-window p95 latency $\mathrm{p95}_t$ relative to a control setpoint $L_{\text{ctrl}}$, adjusting the unit price multiplicatively:
+\begin{equation}
+  e_t = \frac{\mathrm{p95}_t - L_{\text{ctrl}}}{L_{\text{ctrl}}}, \qquad
+  p_{t+1} = \mathrm{clip}\!\Bigl(p_t \cdot \bigl(1 + \mathrm{clip}(u_t, -u_{\max}, +u_{\max})\bigr),\; p_{\min},\; p_{\max}\Bigr).
+  \label{eq:mult-pid}
+\end{equation}
+Stress-testing~\eqref{eq:mult-pid} inside a live discrete-event queue immediately reveals two subtle traps that invalidate naive implementations:
+
+\begin{proposition}[Zero-Traffic Freeze and Multiplicative Double-Integrator Trap]
+Under multiplicative price updates~\eqref{eq:mult-pid} in a price-elastic queueing system:
+\begin{enumerate}[leftmargin=18pt, itemsep=1pt]
+  \item \textup{\textbf{Zero-Traffic Freeze:}} If $p_t$ is updated only on request completions (per-call cadence) without wall-clock idle decay, any burst of $N$ queued completions multiplies price by $(1 + u_{\max})^N$. Once $p_t$ exceeds maximum client willingness-to-pay, arrivals drop to zero, completions cease, and $p_t$ remains permanently locked at $p_{\max}$.
+  \item \textup{\textbf{Multiplicative Double-Integrator Lag:}} Because $\ln p_{t+1} - \ln p_t \approx u_t$, the multiplicative update already embeds an integrator ($\frac{1}{z-1}$) in log-price space. Setting $u_t = K_p e_t + K_i \sum_{\tau \le t} e_\tau + K_d \Delta e_t$ with $K_i > 0$ creates a \emph{double integrator} $\frac{1}{(z-1)^2}$ with $-180^\circ$ phase lag, inducing severe limit-cycle oscillations. Conversely, setting $K_i = 0$ (velocity-form PD in update space: $u_t = K_p e_t + K_d(e_t - e_{t-1})$) integrates to a \emph{true proportional-integral (PI) controller in log-price},
+  \[
+    \ln p_t \;\approx\; \ln p_0 + K_d\, e_t + K_p \sum_{\tau=1}^{t} e_\tau,
+  \]
+  preserving zero steady-state tracking error with strong phase margin.
+\end{enumerate}
+\end{proposition}
+
+Listing~\ref{lst:epid} summarizes the fixed-cadence (1~Hz) epoch-sampled controller incorporating velocity-form log-price PI ($K_i=0, K_p=0.14, K_d=0.28$), zero-traffic idle decay ($15\%/\text{s}$), and $25\%$ SLA headroom ($L_{\text{ctrl}} = 0.75\,L^*$).
+
+\begin{lstlisting}[float=!ht,label={lst:epid},caption={Fixed-cadence (1~Hz) epoch-sampled velocity-form PI loop with zero-traffic idle decay (\texttt{amortia-research/benchmarks/tn05\_latency\_pid/run\_benchmark.py}).}]
+def step_epoch(self) -> float:
+    if not self._epoch_samples_ms:
+        # Zero completions this epoch: decay price smoothly to prevent zero-traffic freeze
+        self._samples_ms.clear()
+        self._prev_error = -0.5
+        self.base_fee = max(self.min_fee, self.base_fee * (1.0 - self.idle_decay_frac))
+        return self.base_fee
+
+    buf = self._epoch_samples_ms if len(self._epoch_samples_ms) >= 8 else list(self._samples_ms)
+    tail_ms = float(np.quantile(np.asarray(buf, dtype=float), self.latency_quantile))
+    self._epoch_samples_ms.clear()
+
+    error = (tail_ms - self.target_latency_ms) / self.target_latency_ms
+    derivative = (error - self._prev_error) if self._updates > 0 else 0.0
+    self._prev_error = error
+    self._updates += 1
+
+    # Velocity-form PI in log-price space (ki=0 avoids multiplicative double-integrator lag)
+    raw_u = self.kp * error + self.kd * derivative
+    clamped_u = max(-self.max_step_fraction, min(self.max_step_fraction, raw_u))
+    self.base_fee = max(self.min_fee, min(self.max_fee, self.base_fee * (1.0 + clamped_u)))
+    return self.base_fee
+\end{lstlisting}
+
+\section{Empirical Evaluation: Unified 42 req/s Server}
+
+\subsection{Experimental Setup}
+
+We simulate an $S=8$ GPU worker pool over $240\text{ s}$ across 10 independent seeds ($\pm 95\%$ Student-$t$ CI) with hard SLA $L^* = 1{,}000\text{ ms}$ ($15\text{ s}$ timeout). Short lookups follow $\mathrm{LogNormal}(\mathrm{med}=52\text{ ms}, \sigma=0.32)$ ($\approx 55\text{ ms}$ mean), and heavy reasoning calls follow $\mathrm{LogNormal}(\mathrm{med}=440\text{ ms}, \sigma=0.52)$ ($\approx 504\text{ ms}$ mean). Thirty percent of agents are high-urgency ($v_i \sim U[3.5, 8.0]\,p_0$) and $70\%$ are price-elastic background agents ($v_i \sim U[1.05, 2.50]\,p_0$). To ensure a fair, non-strawman comparison, both \texttt{FIFO Cap} and \texttt{EIP1559Controller} use the exact same mixed-baseline calibration ($42\text{ req/s}$ target, $75\%$ of $18\%$-heavy capacity) across all three bursty workloads without per-regime retuning.
+
+\subsection{Cross-Regime Comparison}
+
+Table~\ref{tab:regimes} and Figure~\ref{fig:wave} report all four controllers across all three workloads. Every controller is actively engaged and cleanly separated in every regime:
+\begin{itemize}[leftmargin=18pt, itemsep=1pt]
+  \item \textbf{Homogeneous Burst (5\% heavy, $108 \pm 18$~req/s):} \texttt{Fixed} collapses ($4.0\%$); \texttt{FIFO Cap} holds low latency but drops $61\%$ of urgent calls ($39.0\%$); \texttt{EIP-1559} protects $99.6\%$ of urgent calls but over-throttles elastic short lookups down to $42\text{ req/s}$ ($66.0\%$ SLA welfare). \texttt{LatencyPID} discovers the GPU's higher short-lookup capacity automatically, delivering $90.4\%$ urgent goodput and the \textbf{highest SLA welfare (86.5\%, +20.5~pp over EIP-1559)}.
+  \item \textbf{Heavy-Tailed Mix (30\% heavy, $52 \pm 14$~req/s):} \texttt{Fixed} melts down ($1.3\%$); soft \texttt{EIP-1559} allows burst peaks above $42\text{ req/s}$ while ramping price ($6.05\text{ s}$ p95, $8.7\%$ urgent goodput); hard \texttt{FIFO Cap} clips peaks immediately ($1.88\text{ s}$ p95, $54.3\%$ urgent goodput) yet drops urgent calls blindly. \texttt{LatencyPID} outperforms all three decisively: \textbf{1.32~s p95, 90.1\% request SLA, 88.9\% urgent goodput (+34.6~pp over FIFO, 10.2$\times$ over EIP-1559), and 70.0\% SLA welfare}.
+  \item \textbf{Reasoning Wave (8\%$\to$44\%$\to$8\% heavy, $50 \pm 12$~req/s):} \texttt{FIFO Cap} ($42.4\%$) drops urgent calls even outside the wave, \texttt{Fixed} ($48.3\%$) and \texttt{EIP-1559} ($52.4\%$) saturate to $15\text{ s}$ during the wave, while \texttt{LatencyPID} holds \textbf{0.70~s overall p95 (21.6$\times$ lower), 97.4\% request SLA, 90.4\% urgent goodput, and 80.6\% SLA welfare}.
+\end{itemize}
+
+\begin{table}[!ht]
+\centering
+\caption{End-to-end performance across 10 seeds ($\pm 95\%$ CI, hard SLA $L^*=1{,}000\text{ ms}$, unified $42\text{ req/s}$ server calibration). Bold marks best SLA welfare efficiency (won by \texttt{LatencyPID} in all three regimes) and heavy-tail metrics.}
+\label{tab:regimes}
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.15}
+\footnotesize
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+\textbf{Workload Regime} & \textbf{Controller} & \textbf{Overall p95} & \textbf{Req. SLA} & \textbf{Urgent SLA} & \textbf{SLA Welfare} & \textbf{Price CV} \\
+ & & (ms) & (\% $\le 1\text{s}$) & \textbf{Goodput (\%)} & \textbf{Eff. (\%)} & \\
+\midrule
+\textbf{1. Homogeneous Burst} & \texttt{Fixed} ($p_0$) & 10,717.3 $\pm$ 2,101.7 & 3.9\% & 4.0\% & 3.9\% & 0.00 \\
+(5\% heavy, $108 \pm 18$/s) & \texttt{FIFO Cap} (42/s) & 210.0 $\pm$ 14.3 & 99.7\% & 39.0\% & 38.9\% & 0.00 \\
+ & \texttt{EIP-1559} (42/s) & 367.8 $\pm$ 95.6 & 99.6\% & \textbf{99.6\%} & 66.0\% & 0.05 \\
+ & \texttt{LatencyPID} & 1,170.5 $\pm$ 79.1 & 91.2\% & 90.4\% & \textbf{86.5\%} & 0.27 \\
+\midrule
+\textbf{2. Heavy-Tailed Mix} & \texttt{Fixed} ($p_0$) & 15,419.3 $\pm$ 25.4 & 1.2\% & 1.3\% & 1.2\% & 0.00 \\
+(30\% heavy, $52 \pm 14$/s) & \texttt{FIFO Cap} (42/s) & 1,879.4 $\pm$ 366.4 & 69.9\% & 54.3\% & 54.4\% & 0.00 \\
+ & \texttt{EIP-1559} (42/s) & 6,050.9 $\pm$ 909.9 & 10.0\% & 8.7\% & 8.5\% & 0.14 \\
+ & \textbf{\texttt{LatencyPID}} & \textbf{1,321.0 $\pm$ 151.2} & \textbf{90.1\%} & \textbf{88.9\%} & \textbf{70.0\%} & 0.33 \\
+\midrule
+\textbf{3. Reasoning Wave} & \texttt{Fixed} ($p_0$) & 15,255.5 $\pm$ 10.7 & 48.6\% & 48.3\% & 48.5\% & 0.00 \\
+(8\%$\to$44\%, $50 \pm 12$/s) & \texttt{FIFO Cap} (42/s) & 15,068.2 $\pm$ 37.9 & 52.6\% & 42.4\% & 42.5\% & 0.00 \\
+ & \texttt{EIP-1559} (42/s) & 15,117.6 $\pm$ 67.6 & 52.7\% & 52.4\% & 49.1\% & 0.13 \\
+ & \textbf{\texttt{LatencyPID}} & \textbf{699.1 $\pm$ 35.8} & \textbf{97.4\%} & \textbf{90.4\%} & \textbf{80.6\%} & 0.58 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.90\textwidth]{latency-pid-wave-light.pdf}
+  \caption{\textbf{Left (A):} Live epoch p95 trace under the Reasoning Wave ($8\% \to 44\%$ heavy during $t=60..150\text{ s}$ at $50 \pm 12\text{ req/s}$). Call-count EIP-1559 ($42\text{ req/s}$ target) exceeds heavy capacity ($31.6\text{ req/s}$) and hits the $15\text{ s}$ timeout; Velocity-Form \texttt{LatencyPID} tracks the $1.0\text{ s}$ SLA closely ($0.70\text{ s}$ overall p95, $97.4\%$ request SLA). \textbf{Right (B):} Urgent SLA goodput across all three regimes (unified $42\text{ req/s}$ server, 10 seeds)---every baseline is active and cleanly separated.}
+  \label{fig:wave}
+\end{figure}
+
+\subsection{Control-Law Ablation: Proof of Proposition 1}
+
+Table~\ref{tab:ablation} and Figure~\ref{fig:ablation} isolate all five control architectures on Regime~3 (\texttt{reasoning\_wave}), confirming both parts of Proposition~1: unthrottled per-call updates trigger permanent zero-traffic freeze ($26.6\%$ urgent goodput, $0$ post-wave calls), outer $K_i > 0$ double-integrators induce $4.16$--$6.84\text{ s}$ wave p95 oscillations ($\mathrm{CV}=0.97$--$1.10$), while Velocity-Form Log-Price PI ($K_i=0$) achieves \textbf{90.4\%--91.1\% urgent goodput}, cutting wave p95 down to \textbf{1.56~s} ($97.4\%$ request SLA) with $25\%$ headroom.
+
+\begin{table}[!ht]
+\centering
+\caption{Five-way control-law ablation on Regime~3 (Reasoning Wave, 10 seeds).}
+\label{tab:ablation}
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.15}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Control Architecture} & \textbf{Wave p95} & \textbf{Peak p95} & \textbf{Req. SLA} & \textbf{Urgent SLA} & \textbf{Recovery} & \textbf{Post-Wave} \\
+ & (ms) & (ms) & (\%) & \textbf{Goodput (\%)} & (s) & \textbf{Calls (CV)} \\
+\midrule
+Per-Call Unthrottled (Freeze) & 2,640.3 & 2,893.8 & 95.6\% & 26.6\% & 90.0 & 0 (0.48) \\
+Double-Int Unclamped ($K_i=0.12$) & 6,837.3 & 7,723.6 & 85.7\% & 68.9\% & 4.5 & 3,442 (1.10) \\
+Double-Int Clamped ($K_i=0.05$) & 4,161.6 & 5,178.2 & 88.2\% & 76.3\% & 9.0 & 3,273 (0.97) \\
+Velocity-PI ($K_i=0, L_{\text{ctrl}}=L^*$) & 1,931.0 & 2,897.3 & 94.3\% & \textbf{91.1\%} & \textbf{1.2} & 3,552 (\textbf{0.56}) \\
+\textbf{Velocity-PI ($K_i=0, 0.75\,L^*$)} & \textbf{1,564.9} & \textbf{2,587.1} & \textbf{97.4\%} & 90.4\% & 8.3 & 3,370 (0.58) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+  \centering
+  \includegraphics[width=0.90\textwidth]{latency-pid-ablation-light.pdf}
+  \caption{\textbf{Left (A):} Five-way control-law ablation on the Reasoning Wave (10 seeds). \textbf{Right (B):} Live price trajectories (Seed 42) contrasting per-call zero-traffic freeze ($10\times$ lock), double-integrator sawtooth ($\mathrm{CV}=1.10$), and smooth damped Velocity-Form PI tracking ($8.3\text{ s}$ recovery).}
+  \label{fig:ablation}
+\end{figure}
+
+\vspace{-4pt}
+\section{Honest Trade-Offs, SDK Implications, and Conclusion}
+
+\begin{itemize}[leftmargin=18pt, itemsep=1pt, topsep=1pt]
+  \item \textbf{Choosing Between \texttt{eip1559} and \texttt{latency\_pid}:} On homogeneous short-lookup bursts (Regime~1), \texttt{EIP-1559} achieves the tightest urgent protection ($99.6\%$) and lowest price jitter ($\mathrm{CV}=0.05$), while \texttt{LatencyPID} captures $+20.5\text{ pp}$ higher total SLA welfare ($86.5\%$ vs.\ $66.0\%$) by adapting automatically to the faster service times. On any heterogeneous LLM/RAG/reasoning endpoint, \texttt{LatencyPID} decisively dominates every call-count baseline.
+  \item \textbf{Upstream Upgrade (\texttt{amortia v0.4.1}):} Stress-testing \texttt{LatencyPIDController} in \texttt{amortia v0.4.0} directly uncovered both Proposition~1 traps. Promoting fixed-cadence epoch sampling with idle decay and defaulting to velocity-form log-price PI ($K_i=0$) is a clean, backward-compatible upgrade slated for \texttt{v0.4.1}.
+\end{itemize}
+
+\noindent{\small\color{AmortiaSlate} Reproducible code and pinned 10-seed outputs live in the \texttt{tn05\_latency\_pid} benchmark suite against \texttt{amortia.core.pricing} (\href{https://github.com/amortia/amortia}{\texttt{github.com/amortia/amortia}}, Apache-2.0).}
+
+\end{document}
